@@ -1,0 +1,22 @@
+# Gradle & Android Build Outputs
+.gradle/
+.kotlin/
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Local Configuration (contains local machine paths)
+local.properties
+
+# Android Studio / IntelliJ IDEA
+*.iml
+.idea/
+.DS_Store
+*.swp
+*~
+
+# Keystores (never commit private signing keys)
+*.jks
+*.keystore

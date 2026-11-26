@@ -1,0 +1,3 @@
+-keep class com.autokokpit.player.** { *; }
+-dontwarn okhttp3.**
+-dontwarn okio.**
