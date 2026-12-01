@@ -435,8 +435,8 @@ fun TopKokpitHeader(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (isCarConnected) "Araç Bağlı" else "Telefon Modu",
-                        fontSize = 13.sp,
+                        text = if (isCarConnected) "Araç Bağlı" else "Telefon",
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (isCarConnected) Color(0xFF4ADE80) else Color(0xFFFBBF24),
                         maxLines = 1,
@@ -555,14 +555,35 @@ fun TopKokpitHeader(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // 3. Satır: Çalan Kanal / Medya Başlığı
-            Text(
-                text = currentSummary,
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            // 3. Satır: Çalan Kanal / Medya Başlığı + Sürüm Rozeti
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = currentSummary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Surface(
+                    color = Color(0xFF1E293B),
+                    shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier.padding(start = 8.dp)
+                ) {
+                    Text(
+                        text = "v${BuildConfig.VERSION_NAME}",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF38BDF8),
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
             Text(
                 text = statusMessage,
                 fontSize = 11.sp,
@@ -857,12 +878,13 @@ fun IptvAndXtreamTabScreen(
                                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22C55E)),
                                         shape = RoundedCornerShape(10.dp)
                                     ) {
-                                        Icon(Icons.Default.Refresh, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Icon(Icons.Default.Refresh, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
                                         Text(
                                             text = "Kanalları Yükle",
                                             color = Color.Black,
                                             fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp,
                                             maxLines = 1,
                                             softWrap = false
                                         )

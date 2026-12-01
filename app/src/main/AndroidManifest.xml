@@ -22,7 +22,7 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
-    <!-- Android 11 - 17 Paket Görünürlüğü: Ses Tanıma (Mikrofon) ve TTS Seslendirme Servisleri İçin ZORUNLU -->
+    <!-- Android 11 - 17 Paket Görünürlüğü: Ses Tanıma ve TTS Seslendirme Servisleri İçin ZORUNLU -->
     <queries>
         <intent>
             <action android:name="android.speech.RecognitionService" />
@@ -33,6 +33,9 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
+        <package android:name="com.google.android.apps.maps" />
+        <package android:name="ru.yandex.yandexnavi" />
+        <package android:name="ru.yandex.yandexmaps" />
     </queries>
 
     <application

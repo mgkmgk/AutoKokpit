@@ -36,6 +36,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.autokokpit.player.BuildConfig
 import com.autokokpit.player.data.IptvChannel
 import com.autokokpit.player.data.KokpitTheme
 import com.autokokpit.player.data.PlaybackMode
@@ -59,6 +60,9 @@ interface KokpitOverlayCallbacks {
     fun onVoiceCommandRequested()
     fun onSwitchToIptv()
     fun onSwitchToYouTube()
+    fun onOpenKokpitDashboard()
+    fun onStartDefaultIptvPlay()
+    fun onOpenExternalNav(preferYandex: Boolean)
     fun onCycleEqualizer()
     fun onToggleSplitMap()
     fun onToggleDataSaver()
@@ -95,7 +99,7 @@ class CarSurfaceRenderer(
     var isOnScreenKeyboardVisible: Boolean = false
         private set
 
-    var splitMapMode: Int = 0
+    var splitMapMode: Int = 1
         private set
 
     var sponsorBlockEnabled: Boolean = true
@@ -116,6 +120,9 @@ class CarSurfaceRenderer(
         mode: PlaybackMode,
         initialYoutubeUrl: String,
         osdTitle: String,
+        initialLat: Double = 39.9255,
+        initialLon: Double = 32.8663,
+        initialBearing: Float = -1f,
         callbacks: KokpitOverlayCallbacks,
         onUrlChanged: (String) -> Unit
     ) {
@@ -163,6 +170,9 @@ class CarSurfaceRenderer(
                     exoPlayer = exoPlayer,
                     initialMode = mode,
                     initialUrl = initialYoutubeUrl,
+                    initialLat = initialLat,
+                    initialLon = initialLon,
+                    initialBearing = initialBearing,
                     callbacks = callbacks,
                     onUrlChanged = onUrlChanged
                 )
@@ -217,29 +227,35 @@ class CarSurfaceRenderer(
         }
     }
 
-    fun cycleSplitMapMode(initialLat: Double, initialLon: Double): Int {
+    fun cycleSplitMapMode(initialLat: Double, initialLon: Double, initialBearing: Float = -1f): Int {
         splitMapMode = (splitMapMode + 1) % 3
         mainHandler.post {
             hideKokpitOverlays()
-            presentation?.applySplitMapMode(splitMapMode, initialLat, initialLon)
+            presentation?.applySplitMapMode(splitMapMode, initialLat, initialLon, initialBearing)
         }
         return splitMapMode
     }
 
-    fun ensureSplitMapOpen(initialLat: Double, initialLon: Double) {
+    fun ensureSplitMapOpen(initialLat: Double, initialLon: Double, initialBearing: Float = -1f) {
         if (splitMapMode == 0) {
             splitMapMode = 1
         }
         mainHandler.post {
             hideKokpitOverlays()
-            presentation?.applySplitMapMode(splitMapMode, initialLat, initialLon)
+            presentation?.applySplitMapMode(splitMapMode, initialLat, initialLon, initialBearing)
         }
     }
 
-    fun updateNavigationRouteOnMap(route: ActiveRouteData, currentLat: Double, currentLon: Double) {
-        ensureSplitMapOpen(currentLat, currentLon)
+    fun updateNavigationRouteOnMap(route: ActiveRouteData, currentLat: Double, currentLon: Double, currentBearing: Float = -1f) {
+        ensureSplitMapOpen(currentLat, currentLon, currentBearing)
         mainHandler.post {
             presentation?.renderRouteOnMap(route, currentLat, currentLon)
+        }
+    }
+
+    fun updateIdleMediaSummary(summaryText: String, isPlaying: Boolean) {
+        mainHandler.post {
+            presentation?.refreshIdleMediaOverlay(summaryText, isPlaying)
         }
     }
 
@@ -248,6 +264,48 @@ class CarSurfaceRenderer(
             if (splitMapMode != 0) {
                 presentation?.updateMapGpsPosition(lat, lon, bearing, topHud, subHud)
             }
+        }
+    }
+
+    fun showKokpitDashboard(
+        quickChannels: List<IptvChannel>,
+        shortcuts: List<WebShortcut>,
+        nowPlayingText: String,
+        isIptvLineActive: Boolean,
+        eqPresetName: String
+    ) {
+        mainHandler.post {
+            isKokpitDashboardVisible = true
+            isIptvCategoryBrowserVisible = false
+            isOnScreenKeyboardVisible = false
+            presentation?.refreshKokpitDashboard(
+                visible = true,
+                quickChannels = quickChannels,
+                shortcuts = shortcuts,
+                nowPlayingText = nowPlayingText,
+                isIptvLineActive = isIptvLineActive,
+                eqPresetName = eqPresetName
+            )
+        }
+    }
+
+    fun refreshKokpitDashboardIfVisible(
+        quickChannels: List<IptvChannel>,
+        shortcuts: List<WebShortcut>,
+        nowPlayingText: String,
+        isIptvLineActive: Boolean,
+        eqPresetName: String
+    ) {
+        mainHandler.post {
+            if (!isKokpitDashboardVisible) return@post
+            presentation?.refreshKokpitDashboard(
+                visible = true,
+                quickChannels = quickChannels,
+                shortcuts = shortcuts,
+                nowPlayingText = nowPlayingText,
+                isIptvLineActive = isIptvLineActive,
+                eqPresetName = eqPresetName
+            )
         }
     }
 
@@ -442,19 +500,28 @@ class CarSurfaceRenderer(
         private var exoPlayer: Player,
         private var initialMode: PlaybackMode,
         private val initialUrl: String,
+        private val initialLat: Double,
+        private val initialLon: Double,
+        private val initialBearing: Float,
         var callbacks: KokpitOverlayCallbacks,
         private val onUrlChanged: (String) -> Unit
     ) : Presentation(outerContext, display) {
 
         private lateinit var rootContainer: FrameLayout
         private lateinit var splitMainRow: LinearLayout
+        private lateinit var rightSplitColumn: LinearLayout
+        private lateinit var coolwalkDockContainer: LinearLayout
         private lateinit var mediaPaneContainer: FrameLayout
-        private lateinit var mapPaneContainer: LinearLayout
+        private lateinit var idleMediaCardOverlay: LinearLayout
+        private lateinit var idleMediaTitleText: TextView
+        private lateinit var mapPaneContainer: FrameLayout
         private lateinit var mapHudHeader: LinearLayout
+        private lateinit var mapBottomBar: LinearLayout
         private lateinit var mapHudTurnText: TextView
         private lateinit var mapHudSubText: TextView
         private lateinit var mapWebView: WebView
         private var isMapHtmlLoaded = false
+        private var isTrafficEnabled = true
         private var pendingRouteForMap: ActiveRouteData? = null
 
         private lateinit var playerView: PlayerView
@@ -527,11 +594,23 @@ class CarSurfaceRenderer(
 
             mediaPaneContainer = FrameLayout(context).apply {
                 layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    0,
+                    1.45f
+                )
+                background = roundedBg("#0B111E", "#334155", 14f)
+                clipToOutline = true
+            }
+
+            idleMediaCardOverlay = buildIdleMediaReadyCard()
+            coolwalkDockContainer = buildCoolwalkQuickDock()
+            rightSplitColumn = LinearLayout(context).apply {
+                layoutParams = LinearLayout.LayoutParams(
                     0,
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    2f
+                    1.22f
                 )
-                setBackgroundColor(Color.BLACK)
+                orientation = LinearLayout.VERTICAL
             }
 
             mapPaneContainer = buildSplitMapPaneView()
@@ -658,6 +737,7 @@ class CarSurfaceRenderer(
 
             mediaPaneContainer.addView(playerView)
             mediaPaneContainer.addView(webView)
+            mediaPaneContainer.addView(idleMediaCardOverlay)
             mediaPaneContainer.addView(youtubeQuickToolbar)
 
             splitMainRow.addView(mediaPaneContainer)
@@ -708,7 +788,164 @@ class CarSurfaceRenderer(
             rootContainer.addView(osdBanner)
 
             setContentView(rootContainer)
-            setMode(initialMode, exoPlayer, "AutoKokpit Hazır", false)
+            setMode(initialMode, exoPlayer, "AutoKokpit v${BuildConfig.VERSION_NAME} Hazır", false)
+            applySplitMapMode(splitMapMode, initialLat, initialLon, initialBearing)
+        }
+
+        private fun buildIdleMediaReadyCard(): LinearLayout {
+            return LinearLayout(context).apply {
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dpToPx(14f), dpToPx(10f), dpToPx(14f), dpToPx(10f))
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(Color.parseColor("#131D31"), Color.parseColor("#0B111E"))
+                ).apply {
+                    cornerRadius = dpToPx(14f).toFloat()
+                    setStroke(dpToPx(1.2f), Color.parseColor("#334155"))
+                }
+
+                val badgeTv = TextView(context).apply {
+                    text = "🏎️ AUTOKOKPİT v${BuildConfig.VERSION_NAME}  •  🛡️ IPTV GÜVENDE"
+                    setTextColor(Color.parseColor("#4ADE80"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                    typeface = Typeface.DEFAULT_BOLD
+                    setPadding(dpToPx(10f), dpToPx(3f), dpToPx(10f), dpToPx(3f))
+                    background = roundedBg("#0F291E", "#22C55E", 14f)
+                }
+
+                idleMediaTitleText = TextView(context).apply {
+                    text = "📺 TV & YouTube Hazır"
+                    setTextColor(Color.WHITE)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+                    typeface = Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    setPadding(0, dpToPx(10f), 0, dpToPx(4f))
+                }
+
+                val hintTv = TextView(context).apply {
+                    text = "Tek dokunuşla Canlı TV veya YouTube başlatın"
+                    setTextColor(Color.parseColor("#94A3B8"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                    gravity = Gravity.CENTER
+                    setPadding(0, 0, 0, dpToPx(10f))
+                }
+
+                val btnRow = LinearLayout(context).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER
+
+                    val playTvBtn = TextView(context).apply {
+                        text = "▶ TV Başlat"
+                        setTextColor(Color.BLACK)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                        typeface = Typeface.DEFAULT_BOLD
+                        setPadding(dpToPx(14f), dpToPx(8f), dpToPx(14f), dpToPx(8f))
+                        background = roundedBg("#F59E0B", "#FBBF24", 10f)
+                        setOnClickListener { callbacks.onStartDefaultIptvPlay() }
+                    }
+
+                    val openYtBtn = TextView(context).apply {
+                        text = "▶ YouTube Aç"
+                        setTextColor(Color.WHITE)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                        typeface = Typeface.DEFAULT_BOLD
+                        setPadding(dpToPx(14f), dpToPx(8f), dpToPx(14f), dpToPx(8f))
+                        background = roundedBg("#DC2626", "#F87171", 10f)
+                        setOnClickListener { callbacks.onSwitchToYouTube() }
+                    }
+
+                    val voiceBtn = TextView(context).apply {
+                        text = "🎙️ Sesli"
+                        setTextColor(Color.WHITE)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                        typeface = Typeface.DEFAULT_BOLD
+                        setPadding(dpToPx(12f), dpToPx(8f), dpToPx(12f), dpToPx(8f))
+                        background = roundedBg("#0284C7", "#38BDF8", 10f)
+                        setOnClickListener { callbacks.onVoiceCommandRequested() }
+                    }
+
+                    addView(playTvBtn)
+                    addView(spacerWidth(6f))
+                    addView(openYtBtn)
+                    addView(spacerWidth(6f))
+                    addView(voiceBtn)
+                }
+
+                addView(badgeTv)
+                addView(idleMediaTitleText)
+                addView(hintTv)
+                addView(btnRow)
+            }
+        }
+
+        private fun buildCoolwalkQuickDock(): LinearLayout {
+            return LinearLayout(context).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dpToPx(78f)
+                ).apply { topMargin = dpToPx(8f) }
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setPadding(dpToPx(6f), dpToPx(6f), dpToPx(6f), dpToPx(6f))
+                background = roundedBg("#E6111827", "#334155", 14f)
+
+                addView(createDockAppTile("🗺️", "Hedef", "#0D9488") { toggleOnScreenKeyboard() })
+                addView(createDockAppTile("▶️", "YouTube", "#DC2626") { callbacks.onSwitchToYouTube() })
+                addView(createDockAppTile("🎬", "Sinema", "#4F46E5") { callbacks.onOpenKokpitDashboard() })
+                addView(createDockAppTile("📺", "TV", "#D97706") { callbacks.onSwitchToIptv() })
+            }
+        }
+
+        private fun createDockAppTile(emoji: String, label: String, circleHex: String, onClick: () -> Unit): LinearLayout {
+            return LinearLayout(context).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setOnClickListener { onClick() }
+
+                val circle = TextView(context).apply {
+                    text = emoji
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+                    gravity = Gravity.CENTER
+                    layoutParams = LinearLayout.LayoutParams(dpToPx(40f), dpToPx(40f))
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(Color.parseColor(circleHex))
+                        setStroke(dpToPx(1.2f), Color.parseColor("#66FFFFFF"))
+                    }
+                }
+
+                val lbl = TextView(context).apply {
+                    text = label
+                    setTextColor(Color.parseColor("#E2E8F0"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                    typeface = Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    setPadding(0, dpToPx(3f), 0, 0)
+                }
+
+                addView(circle)
+                addView(lbl)
+            }
+        }
+
+        fun refreshIdleMediaOverlay(summaryText: String, isPlayingNow: Boolean) {
+            if (!::idleMediaCardOverlay.isInitialized) return
+            idleMediaTitleText.text = summaryText
+            val shouldShowIdle = (initialMode == PlaybackMode.IPTV) && !isPlayingNow && (exoPlayer.mediaItemCount == 0)
+            idleMediaCardOverlay.visibility = if (shouldShowIdle) View.VISIBLE else View.GONE
         }
 
         private fun buildYouTubeQuickFloatingBar(): LinearLayout {
@@ -766,86 +1003,21 @@ class CarSurfaceRenderer(
         }
 
         @SuppressLint("SetJavaScriptEnabled")
-        private fun buildSplitMapPaneView(): LinearLayout {
-            return LinearLayout(context).apply {
+        private fun buildSplitMapPaneView(): FrameLayout {
+            return FrameLayout(context).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     0,
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     1.05f
                 )
-                orientation = LinearLayout.VERTICAL
-                setBackgroundColor(Color.parseColor("#0B111E"))
+                background = roundedBg("#0B111E", "#334155", 16f)
+                clipToOutline = true
                 visibility = View.GONE
 
-                mapHudHeader = LinearLayout(context).apply {
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    )
-                    orientation = LinearLayout.VERTICAL
-                    background = GradientDrawable(
-                        GradientDrawable.Orientation.TOP_BOTTOM,
-                        intArrayOf(Color.parseColor("#064E3B"), Color.parseColor("#0F291E"))
-                    )
-                    setPadding(dpToPx(10f), dpToPx(8f), dpToPx(10f), dpToPx(8f))
-
-                    mapHudTurnText = TextView(context).apply {
-                        text = "🗺️ Sesli Navigasyon Hazır"
-                        setTextColor(Color.parseColor("#4ADE80"))
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                        typeface = Typeface.DEFAULT_BOLD
-                        maxLines = 2
-                        ellipsize = TextUtils.TruncateAt.END
-                    }
-
-                    mapHudSubText = TextView(context).apply {
-                        text = "🎯 Hedef seçmek için 'Hedef' veya 'Sesli' tuşuna dokunun"
-                        setTextColor(Color.parseColor("#E2E8F0"))
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                        maxLines = 1
-                        ellipsize = TextUtils.TruncateAt.END
-                    }
-
-                    val btnRow = LinearLayout(context).apply {
-                        layoutParams = LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT
-                        ).apply { topMargin = dpToPx(6f) }
-                        orientation = LinearLayout.HORIZONTAL
-
-                        val destKbBtn = createKokpitButton("⌨️ Hedef", "#0284C7") {
-                            toggleOnScreenKeyboard()
-                        }
-                        val destVoiceBtn = createKokpitButton("🎙️ Sesli", "#16A34A") {
-                            callbacks.onVoiceCommandRequested()
-                        }
-                        val swapSideBtn = createKokpitButton("⇄ Yön", "#D97706") {
-                            callbacks.onToggleSplitMap()
-                        }
-                        val closeMapBtn = createKokpitButton("✖", "#EF4444") {
-                            splitMapMode = 0
-                            applySplitMapMode(0, 39.9255, 32.8663)
-                        }
-
-                        addView(destKbBtn)
-                        addView(spacerWidth(4f))
-                        addView(destVoiceBtn)
-                        addView(spacerWidth(4f))
-                        addView(swapSideBtn)
-                        addView(spacerWidth(4f))
-                        addView(closeMapBtn)
-                    }
-
-                    addView(mapHudTurnText)
-                    addView(mapHudSubText)
-                    addView(btnRow)
-                }
-
                 mapWebView = WebView(context).apply {
-                    layoutParams = LinearLayout.LayoutParams(
+                    layoutParams = FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        0,
-                        1f
+                        ViewGroup.LayoutParams.MATCH_PARENT
                     )
                     setBackgroundColor(Color.parseColor("#0D1520"))
                     settings.apply {
@@ -866,16 +1038,130 @@ class CarSurfaceRenderer(
                     }
                 }
 
-                addView(mapHudHeader)
+                mapHudHeader = LinearLayout(context).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        Gravity.TOP
+                    ).apply {
+                        leftMargin = dpToPx(8f)
+                        topMargin = dpToPx(8f)
+                        rightMargin = dpToPx(8f)
+                    }
+                    orientation = LinearLayout.VERTICAL
+                    background = GradientDrawable(
+                        GradientDrawable.Orientation.TOP_BOTTOM,
+                        intArrayOf(Color.parseColor("#EB0F6D45"), Color.parseColor("#EB0A4A30"))
+                    ).apply {
+                        cornerRadius = dpToPx(13f).toFloat()
+                        setStroke(dpToPx(1f), Color.parseColor("#6634D399"))
+                    }
+                    setPadding(dpToPx(10f), dpToPx(8f), dpToPx(10f), dpToPx(7f))
+
+                    mapHudTurnText = TextView(context).apply {
+                        text = "⬆️ 3D Navigasyon Hazır"
+                        setTextColor(Color.WHITE)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                        typeface = Typeface.DEFAULT_BOLD
+                        maxLines = 2
+                        ellipsize = TextUtils.TruncateAt.END
+                    }
+
+                    val btnRow = LinearLayout(context).apply {
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { topMargin = dpToPx(6f) }
+                        orientation = LinearLayout.HORIZONTAL
+
+                        val destKbBtn = createKokpitButton("🔍 Hedef", "#0284C7") {
+                            toggleOnScreenKeyboard()
+                        }
+                        val destVoiceBtn = createKokpitButton("🎙️ Sesli", "#15803D") {
+                            callbacks.onVoiceCommandRequested()
+                        }
+                        val trafficBtn = createKokpitButton("🚦 Trafik", "#B45309") {
+                            isTrafficEnabled = !isTrafficEnabled
+                            mapWebView.evaluateJavascript("if(window.setTrafficVisible) window.setTrafficVisible($isTrafficEnabled);", null)
+                            showOsd(if (isTrafficEnabled) "🚦 Canlı Trafik Katmanı AÇIK" else "🗺️ Sadece 3D Koyu Harita")
+                        }
+                        val modeBtn = createKokpitButton("⛶", "#334155") {
+                            callbacks.onToggleSplitMap()
+                        }
+
+                        addView(destKbBtn)
+                        addView(spacerWidth(4f))
+                        addView(destVoiceBtn)
+                        addView(spacerWidth(4f))
+                        addView(trafficBtn)
+                        addView(spacerWidth(4f))
+                        addView(modeBtn)
+                    }
+
+                    addView(mapHudTurnText)
+                    addView(btnRow)
+                }
+
+                mapBottomBar = LinearLayout(context).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        Gravity.BOTTOM
+                    ).apply {
+                        leftMargin = dpToPx(8f)
+                        rightMargin = dpToPx(8f)
+                        bottomMargin = dpToPx(8f)
+                    }
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+
+                    mapHudSubText = TextView(context).apply {
+                        text = "📍 Canlı 3D Harita"
+                        setTextColor(Color.WHITE)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                        typeface = Typeface.DEFAULT_BOLD
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                        setPadding(dpToPx(10f), dpToPx(6f), dpToPx(10f), dpToPx(6f))
+                        background = roundedBg("#E60F172A", "#475569", 10f)
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    }
+
+                    val mapsBtn = createKokpitButton("📍 Maps", "#1D4ED8") {
+                        callbacks.onOpenExternalNav(false)
+                    }
+                    val yandexBtn = createKokpitButton("🧭 Yandex", "#DC2626") {
+                        callbacks.onOpenExternalNav(true)
+                    }
+
+                    addView(mapHudSubText)
+                    addView(spacerWidth(4f))
+                    addView(mapsBtn)
+                    addView(spacerWidth(4f))
+                    addView(yandexBtn)
+                }
+
                 addView(mapWebView)
+                addView(mapHudHeader)
+                addView(mapBottomBar)
             }
         }
 
-        fun applySplitMapMode(mode: Int, lat: Double, lon: Double) {
+        fun applySplitMapMode(mode: Int, lat: Double, lon: Double, initialBearing: Float = -1f) {
             splitMainRow.removeAllViews()
+            rightSplitColumn.removeAllViews()
+            (mediaPaneContainer.parent as? ViewGroup)?.removeView(mediaPaneContainer)
+            (coolwalkDockContainer.parent as? ViewGroup)?.removeView(coolwalkDockContainer)
+            (mapPaneContainer.parent as? ViewGroup)?.removeView(mapPaneContainer)
+
             when (mode) {
                 0 -> {
+                    splitMainRow.setPadding(0, 0, 0, 0)
+                    splitMainRow.setBackgroundColor(Color.BLACK)
                     mapPaneContainer.visibility = View.GONE
+                    coolwalkDockContainer.visibility = View.GONE
+                    mediaPaneContainer.background = null
+                    mediaPaneContainer.clipToOutline = false
                     mediaPaneContainer.layoutParams = LinearLayout.LayoutParams(
                         0,
                         ViewGroup.LayoutParams.MATCH_PARENT,
@@ -886,55 +1172,81 @@ class CarSurfaceRenderer(
                 }
 
                 1 -> {
-                    mapHudHeader.setPadding(dpToPx(10f), dpToPx(8f), dpToPx(10f), dpToPx(8f))
+                    splitMainRow.setPadding(dpToPx(8f), dpToPx(8f), dpToPx(8f), dpToPx(8f))
+                    splitMainRow.setBackgroundColor(Color.parseColor("#070B14"))
+
                     mapPaneContainer.layoutParams = LinearLayout.LayoutParams(
                         0,
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         1.05f
                     )
-                    mediaPaneContainer.layoutParams = LinearLayout.LayoutParams(
+                    mapPaneContainer.visibility = View.VISIBLE
+
+                    rightSplitColumn.setPadding(dpToPx(8f), dpToPx(52f), dpToPx(62f), 0)
+                    rightSplitColumn.layoutParams = LinearLayout.LayoutParams(
                         0,
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        2f
+                        1.22f
                     )
-                    mapPaneContainer.visibility = View.VISIBLE
+
+                    mediaPaneContainer.background = roundedBg("#0B111E", "#334155", 14f)
+                    mediaPaneContainer.clipToOutline = true
+                    mediaPaneContainer.layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        0,
+                        1.45f
+                    )
+                    coolwalkDockContainer.visibility = View.VISIBLE
+
+                    rightSplitColumn.addView(mediaPaneContainer)
+                    rightSplitColumn.addView(coolwalkDockContainer)
+
                     splitMainRow.addView(mapPaneContainer)
-                    splitMainRow.addView(mediaPaneContainer)
-                    ensureMapInitialized(lat, lon)
-                    showOsd("🗺️ Solda 1/3 Sesli Harita • Sağda 2/3 Video")
+                    splitMainRow.addView(rightSplitColumn)
+
+                    ensureMapInitialized(lat, lon, initialBearing)
+                    showOsd("🗺️ 3D Koyu Harita + Kokpit Ekranı")
                 }
 
                 2 -> {
-                    mapHudHeader.setPadding(dpToPx(10f), dpToPx(62f), dpToPx(10f), dpToPx(8f))
-                    mediaPaneContainer.layoutParams = LinearLayout.LayoutParams(
-                        0,
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        2f
-                    )
+                    splitMainRow.setPadding(dpToPx(6f), dpToPx(6f), dpToPx(6f), dpToPx(6f))
+                    splitMainRow.setBackgroundColor(Color.parseColor("#070B14"))
+
                     mapPaneContainer.layoutParams = LinearLayout.LayoutParams(
                         0,
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        1.05f
+                        0.95f
                     )
                     mapPaneContainer.visibility = View.VISIBLE
-                    splitMainRow.addView(mediaPaneContainer)
+                    coolwalkDockContainer.visibility = View.GONE
+
+                    mediaPaneContainer.background = roundedBg("#0B111E", "#334155", 14f)
+                    mediaPaneContainer.clipToOutline = true
+                    mediaPaneContainer.layoutParams = LinearLayout.LayoutParams(
+                        0,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        2.05f
+                    ).apply { leftMargin = dpToPx(8f) }
+
                     splitMainRow.addView(mapPaneContainer)
-                    ensureMapInitialized(lat, lon)
-                    showOsd("🗺️ Solda 2/3 Video • Sağda 1/3 Sesli Harita")
+                    splitMainRow.addView(mediaPaneContainer)
+
+                    ensureMapInitialized(lat, lon, initialBearing)
+                    showOsd("🗺️ 1/3 3D Harita • 2/3 Geniş Video")
                 }
             }
             mainHandler.postDelayed({
                 webView.evaluateJavascript("window.dispatchEvent(new Event('resize'));", null)
                 if (isMapHtmlLoaded) {
-                    mapWebView.evaluateJavascript("if(window.map) window.map.invalidateSize();", null)
+                    mapWebView.evaluateJavascript("if(window.resizeCarMap) window.resizeCarMap();", null)
                 }
-            }, 250)
+            }, 260)
         }
 
-        private fun ensureMapInitialized(lat: Double, lon: Double) {
+        private fun ensureMapInitialized(lat: Double, lon: Double, initialBearing: Float = -1f) {
             if (isMapHtmlLoaded) {
                 mapWebView.evaluateJavascript(
-                    "if(window.updateCarPos) window.updateCarPos($lat, $lon, 0);",
+                    "if(window.updateCarPos) window.updateCarPos($lat, $lon, $initialBearing);",
                     null
                 )
                 return
@@ -945,66 +1257,255 @@ class CarSurfaceRenderer(
                 <head>
                     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
                     <meta name="referrer" content="no-referrer" />
-                    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-                    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+                    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+                    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
                     <style>
-                        html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #101926; }
-                        .car-marker {
-                            width: 24px; height: 24px;
-                            background: #2563EB;
-                            border: 3px solid #FFFFFF;
-                            border-radius: 50%;
-                            box-shadow: 0 0 14px #38BDF8;
+                        html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0C1424; }
+                        #map { position: absolute; inset: 0; width: 100%; height: 100%; background: #0C1424; }
+                        .car-arrow-3d {
+                            width: 40px; height: 40px;
+                            display: flex; align-items: center; justify-content: center;
+                            filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.95));
                         }
-                        .dest-marker {
+                        .dest-pin {
                             width: 22px; height: 22px;
                             background: #EF4444;
                             border: 3px solid #FFFFFF;
                             border-radius: 50%;
-                            box-shadow: 0 0 12px #EF4444;
+                            box-shadow: 0 0 14px #EF4444;
                         }
-                        .leaflet-control-attribution { display: none !important; }
+                        .maplibregl-ctrl-attrib, .maplibregl-ctrl-logo { display: none !important; }
                     </style>
                 </head>
                 <body>
                     <div id="map"></div>
                     <script>
-                        var map = L.map('map', { zoomControl: false }).setView([$lat, $lon], 16);
-                        var gLayer = L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}&hl=tr', {
-                            maxZoom: 20
-                        });
-                        gLayer.on('tileerror', function() {
-                            L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
-                        });
-                        gLayer.addTo(map);
-
-                        var carIcon = L.divIcon({ className: 'car-marker', iconSize: [24, 24], iconAnchor: [12, 12] });
-                        var destIcon = L.divIcon({ className: 'dest-marker', iconSize: [22, 22], iconAnchor: [11, 11] });
-                        var carMarker = L.marker([$lat, $lon], { icon: carIcon }).addTo(map);
+                        var initLat = $lat;
+                        var initLon = $lon;
+                        var initBearing = ($initialBearing >= 0) ? $initialBearing : 0;
+                        var hasHeading = ($initialBearing >= 0);
+                        var trafficWanted = ${isTrafficEnabled};
+                        var map = null;
+                        var carMarker = null;
                         var destMarker = null;
-                        var routeBorder = null;
-                        var routeLine = null;
+                        var styleReady = false;
+                        var pendingRouteArgs = null;
+
+                        function computeBearingDeg(lat1, lon1, lat2, lon2) {
+                            var r = Math.PI / 180;
+                            var dLon = (lon2 - lon1) * r;
+                            var y = Math.sin(dLon) * Math.cos(lat2 * r);
+                            var x = Math.cos(lat1 * r) * Math.sin(lat2 * r) -
+                                    Math.sin(lat1 * r) * Math.cos(lat2 * r) * Math.cos(dLon);
+                            return ((Math.atan2(y, x) * 180 / Math.PI) + 360) % 360;
+                        }
+
+                        function createCarArrowEl() {
+                            var el = document.createElement('div');
+                            el.className = 'car-arrow-3d';
+                            el.innerHTML = '<svg viewBox="0 0 40 40" width="38" height="38"><circle cx="20" cy="22" r="14" fill="rgba(37,99,235,0.28)"/><polygon points="20,4 34,34 20,26 6,34" fill="#2563EB" stroke="#FFFFFF" stroke-width="2.8" stroke-linejoin="round"/></svg>';
+                            return el;
+                        }
+
+                        function addCustomNavLayers() {
+                            try {
+                                var layers = map.getStyle().layers || [];
+                                for (var i = 0; i < layers.length; i++) {
+                                    var ly = layers[i];
+                                    if (ly.type === 'background') {
+                                        map.setPaintProperty(ly.id, 'background-color', '#0F172A');
+                                    } else if (ly.id && ly.id.indexOf('water') !== -1 && ly.type === 'fill') {
+                                        map.setPaintProperty(ly.id, 'fill-color', '#09101D');
+                                    }
+                                }
+                            } catch(e) {}
+
+                            try {
+                                if (!map.getSource('google-traffic')) {
+                                    map.addSource('google-traffic', {
+                                        type: 'raster',
+                                        tiles: ['https://mt1.google.com/vt/lyrs=h,traffic&x={x}&y={y}&z={z}&hl=tr'],
+                                        tileSize: 256
+                                    });
+                                    map.addLayer({
+                                        id: 'google-traffic-layer',
+                                        type: 'raster',
+                                        source: 'google-traffic',
+                                        paint: { 'raster-opacity': trafficWanted ? 0.72 : 0.0 }
+                                    });
+                                }
+                            } catch(e) {}
+
+                            try {
+                                if (!map.getSource('nav-route')) {
+                                    map.addSource('nav-route', {
+                                        type: 'geojson',
+                                        data: { type: 'FeatureCollection', features: [] }
+                                    });
+                                    map.addLayer({
+                                        id: 'nav-route-casing',
+                                        type: 'line',
+                                        source: 'nav-route',
+                                        layout: { 'line-join': 'round', 'line-cap': 'round' },
+                                        paint: { 'line-color': '#1D4ED8', 'line-width': 13, 'line-opacity': 0.9 }
+                                    });
+                                    map.addLayer({
+                                        id: 'nav-route-line',
+                                        type: 'line',
+                                        source: 'nav-route',
+                                        layout: { 'line-join': 'round', 'line-cap': 'round' },
+                                        paint: { 'line-color': '#38BDF8', 'line-width': 7, 'line-opacity': 1.0 }
+                                    });
+                                }
+                            } catch(e) {}
+
+                            styleReady = true;
+                            if (pendingRouteArgs) {
+                                var a = pendingRouteArgs;
+                                pendingRouteArgs = null;
+                                window.drawNavRoute(a[0], a[1], a[2], a[3], a[4]);
+                            }
+                        }
+
+                        function init3DMap() {
+                            map = new maplibregl.Map({
+                                container: 'map',
+                                style: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
+                                center: [initLon, initLat],
+                                zoom: 16.3,
+                                pitch: 58,
+                                bearing: initBearing,
+                                attributionControl: false,
+                                antialias: true
+                            });
+
+                            map.on('load', function() {
+                                addCustomNavLayers();
+                                carMarker = new maplibregl.Marker({
+                                    element: createCarArrowEl(),
+                                    pitchAlignment: 'map',
+                                    rotationAlignment: 'viewport'
+                                }).setLngLat([initLon, initLat]).addTo(map);
+                                map.easeTo({
+                                    center: [initLon, initLat],
+                                    bearing: initBearing,
+                                    pitch: 58,
+                                    zoom: 16.3,
+                                    padding: { top: 105, bottom: 24, left: 0, right: 0 },
+                                    duration: 400
+                                });
+                            });
+
+                            map.on('error', function() {
+                                if (!styleReady && !map.__triedBackupStyle) {
+                                    map.__triedBackupStyle = true;
+                                    try { map.setStyle('https://tiles.openfreemap.org/styles/dark'); } catch(e) {}
+                                }
+                            });
+                        }
+
+                        function initLeafletFallback() {
+                            var css = document.createElement('link');
+                            css.rel = 'stylesheet';
+                            css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+                            document.head.appendChild(css);
+                            var s = document.createElement('script');
+                            s.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+                            s.onload = function() {
+                                var lmap = L.map('map', { zoomControl: false }).setView([initLat, initLon], 16);
+                                L.tileLayer('https://mt1.google.com/vt/lyrs=m,traffic&x={x}&y={y}&z={z}&hl=tr', { maxZoom: 20 }).addTo(lmap);
+                                var lcar = L.circleMarker([initLat, initLon], { radius: 9, color: '#fff', weight: 3, fillColor: '#2563EB', fillOpacity: 1 }).addTo(lmap);
+                                window.updateCarPos = function(lat, lon) { lcar.setLatLng([lat, lon]); lmap.panTo([lat, lon]); };
+                                window.resizeCarMap = function() { lmap.invalidateSize(); };
+                                window.drawNavRoute = function(coords, dLat, dLon, curLat, curLon) {
+                                    L.polyline(coords, { color: '#38BDF8', weight: 6 }).addTo(lmap);
+                                    lmap.setView([curLat, curLon], 16);
+                                };
+                            };
+                            document.head.appendChild(s);
+                        }
+
+                        try {
+                            if (typeof maplibregl !== 'undefined' && maplibregl.supported()) {
+                                init3DMap();
+                            } else {
+                                initLeafletFallback();
+                            }
+                        } catch(e) {
+                            initLeafletFallback();
+                        }
+
+                        window.setTrafficVisible = function(show) {
+                            trafficWanted = !!show;
+                            if (map && map.getLayer('google-traffic-layer')) {
+                                map.setPaintProperty('google-traffic-layer', 'raster-opacity', trafficWanted ? 0.72 : 0.0);
+                            }
+                        };
+
+                        window.resizeCarMap = function() {
+                            if (map) { map.resize(); }
+                        };
 
                         window.updateCarPos = function(lat, lon, bearing) {
-                            carMarker.setLatLng([lat, lon]);
-                            map.panTo([lat, lon], { animate: true, duration: 0.7 });
+                            if (!map) return;
+                            if (carMarker) { carMarker.setLngLat([lon, lat]); }
+                            var opts = {
+                                center: [lon, lat],
+                                pitch: 58,
+                                zoom: 16.4,
+                                padding: { top: 105, bottom: 24, left: 0, right: 0 },
+                                duration: 700
+                            };
+                            if (typeof bearing === 'number' && !isNaN(bearing) && bearing >= 0) {
+                                opts.bearing = bearing;
+                                hasHeading = true;
+                            }
+                            map.easeTo(opts);
                         };
 
                         window.drawNavRoute = function(coords, dLat, dLon, curLat, curLon) {
-                            if (routeBorder) { map.removeLayer(routeBorder); }
-                            if (routeLine) { map.removeLayer(routeLine); }
-                            if (destMarker) { map.removeLayer(destMarker); }
-                            routeBorder = L.polyline(coords, { color: '#1E3A8A', weight: 11, opacity: 0.85 }).addTo(map);
-                            routeLine = L.polyline(coords, { color: '#38BDF8', weight: 6, opacity: 1.0 }).addTo(map);
-                            destMarker = L.marker([dLat, dLon], { icon: destIcon }).addTo(map);
-                            carMarker.setLatLng([curLat, curLon]);
-                            map.setView([curLat, curLon], 16);
+                            if (!map || !styleReady) {
+                                pendingRouteArgs = [coords, dLat, dLon, curLat, curLon];
+                                return;
+                            }
+                            var lonLatCoords = [];
+                            for (var i = 0; i < coords.length; i++) {
+                                lonLatCoords.push([coords[i][1], coords[i][0]]);
+                            }
+                            var src = map.getSource('nav-route');
+                            if (src) {
+                                src.setData({
+                                    type: 'Feature',
+                                    geometry: { type: 'LineString', coordinates: lonLatCoords }
+                                });
+                            }
+                            if (destMarker) { destMarker.remove(); }
+                            var dEl = document.createElement('div');
+                            dEl.className = 'dest-pin';
+                            destMarker = new maplibregl.Marker({ element: dEl }).setLngLat([dLon, dLat]).addTo(map);
+                            if (carMarker) { carMarker.setLngLat([curLon, curLat]); }
+
+                            var targetBearing = map.getBearing();
+                            if (!hasHeading && coords && coords.length >= 2) {
+                                var p0 = coords[0];
+                                var p1 = coords[Math.min(3, coords.length - 1)];
+                                targetBearing = computeBearingDeg(p0[0], p0[1], p1[0], p1[1]);
+                                hasHeading = true;
+                            }
+                            map.easeTo({
+                                center: [curLon, curLat],
+                                bearing: targetBearing,
+                                pitch: 58,
+                                zoom: 16.5,
+                                padding: { top: 105, bottom: 24, left: 0, right: 0 },
+                                duration: 850
+                            });
                         };
                     </script>
                 </body>
                 </html>
             """.trimIndent()
-            mapWebView.loadDataWithBaseURL("https://www.google.com.tr/", html, "text/html", "UTF-8", null)
+            mapWebView.loadDataWithBaseURL("https://basemaps.cartocdn.com/", html, "text/html", "UTF-8", null)
         }
 
         fun renderRouteOnMap(route: ActiveRouteData, currentLat: Double, currentLon: Double) {
@@ -1365,7 +1866,7 @@ class CarSurfaceRenderer(
                     gravity = Gravity.CENTER_VERTICAL
 
                     val brandTitle = TextView(context).apply {
-                        text = "🏎️ AUTOKOKPİT"
+                        text = "🏎️ AUTOKOKPİT v${BuildConfig.VERSION_NAME}"
                         setTextColor(currentTheme.accentHex)
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
                         typeface = Typeface.DEFAULT_BOLD
@@ -1725,9 +2226,9 @@ class CarSurfaceRenderer(
             shortcuts.take(4).forEach { s ->
                 items.add(
                     KokpitQuickItem(
-                        title = "▶️ ${s.title}",
+                        title = "🎬 ${s.title}",
                         subtitle = s.subtitle,
-                        badge = "YOUTUBE & WEB",
+                        badge = "SİNEMA & YOUTUBE",
                         accentColorHex = "#EF4444",
                         onClick = {
                             hideKokpitOverlays()
@@ -1874,11 +2375,13 @@ class CarSurfaceRenderer(
                     playerView.visibility = View.VISIBLE
                     playerView.player = null
                     playerView.player = player
+                    idleMediaCardOverlay.visibility = if (!isIptvLineActive && !player.isPlaying && player.mediaItemCount == 0) View.VISIBLE else View.GONE
                 }
 
                 PlaybackMode.YOUTUBE, PlaybackMode.WEB -> {
                     playerView.player = null
                     playerView.visibility = View.GONE
+                    idleMediaCardOverlay.visibility = View.GONE
                     webView.visibility = View.VISIBLE
                     youtubeQuickToolbar.visibility = View.VISIBLE
                     webView.onResume()
@@ -1906,8 +2409,8 @@ class CarSurfaceRenderer(
                     if (!player.isPlaying && player.mediaItemCount > 0) {
                         player.playWhenReady = true
                         player.play()
+                        showOsd("📺 Yayın Kaldığı Yerden Devam Ediyor")
                     }
-                    showOsd("📺 Yayın Kaldığı Yerden Devam Ediyor")
                 }
 
                 PlaybackMode.YOUTUBE, PlaybackMode.WEB -> {
@@ -2300,8 +2803,18 @@ class CarSurfaceRenderer(
             ) {
                 return
             }
+            if (coolwalkDockContainer.visibility == View.VISIBLE &&
+                performDirectViewClickAt(coolwalkDockContainer, x, y)
+            ) {
+                return
+            }
+            if (idleMediaCardOverlay.visibility == View.VISIBLE &&
+                performDirectViewClickAt(idleMediaCardOverlay, x, y)
+            ) {
+                return
+            }
             if (mapPaneContainer.visibility == View.VISIBLE &&
-                performDirectViewClickAt(mapHudHeader, x, y)
+                (performDirectViewClickAt(mapHudHeader, x, y) || performDirectViewClickAt(mapBottomBar, x, y))
             ) {
                 return
             }
@@ -2310,14 +2823,23 @@ class CarSurfaceRenderer(
                 return
             }
 
+            val rootLoc = IntArray(2)
+            rootContainer.getLocationOnScreen(rootLoc)
             val mediaLoc = IntArray(2)
             mediaPaneContainer.getLocationOnScreen(mediaLoc)
-            val mediaLeft = mediaLoc[0].toFloat()
-            val localX = (x - mediaLeft).coerceIn(0f, mediaPaneContainer.width.coerceAtLeast(1).toFloat())
+            val mediaLeft = (mediaLoc[0] - rootLoc[0]).toFloat()
+            val mediaTop = (mediaLoc[1] - rootLoc[1]).toFloat()
+            val mediaW = mediaPaneContainer.width.coerceAtLeast(1).toFloat()
+            val mediaH = mediaPaneContainer.height.coerceAtLeast(1).toFloat()
+            if (x < mediaLeft || x > mediaLeft + mediaW || y < mediaTop || y > mediaTop + mediaH) {
+                return
+            }
+            val localX = (x - mediaLeft).coerceIn(0f, mediaW)
+            val localY = (y - mediaTop).coerceIn(0f, mediaH)
             val w = webView.width.coerceAtLeast(1)
             val h = webView.height.coerceAtLeast(1)
             val normX = (localX / w.toFloat()).coerceIn(0f, 1f)
-            val normY = (y / h.toFloat()).coerceIn(0f, 1f)
+            val normY = (localY / h.toFloat()).coerceIn(0f, 1f)
 
             val seekCheckJs = """
                 (function() {
@@ -2370,8 +2892,8 @@ class CarSurfaceRenderer(
                     showOsd("🎯 ${clean.removePrefix("SEEKED:")}")
                 } else {
                     val now = SystemClock.uptimeMillis()
-                    val down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, localX, y, 0)
-                    val up = MotionEvent.obtain(now, now + 45, MotionEvent.ACTION_UP, localX, y, 0)
+                    val down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, localX, localY, 0)
+                    val up = MotionEvent.obtain(now, now + 45, MotionEvent.ACTION_UP, localX, localY, 0)
                     webView.dispatchTouchEvent(down)
                     webView.dispatchTouchEvent(up)
                     down.recycle()

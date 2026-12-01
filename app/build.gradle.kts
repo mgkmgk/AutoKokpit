@@ -12,8 +12,8 @@ android {
         applicationId = "com.autokokpit.player"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "2.0.0"
+        versionCode = 22
+        versionName = "2.2"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -37,6 +37,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"

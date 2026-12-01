@@ -1,9 +1,9 @@
-🚗 *AutoKokpit – Android Auto Multimedya & Navigasyon Kokpiti* 🎬🗺️
+🚗 *AutoKokpit v2.2 – Android Auto 3D Navigasyon & Multimedya Kokpiti* 🎬🗺️
 
-Araç ekranında (Android Auto) hem *YouTube*, hem kendi *IPTV (M3U / Xtream)* listenizi izleyebileceğiniz, hem de ekranı bölerek *Türkçe Sesli Navigasyon* kullanabileceğiniz *AutoKokpit* uygulaması hazırdır.
+Araç ekranında (Android Auto) açılışta doğrudan *3D Koyu Navigasyon Haritası + Canlı TV / YouTube* yan yana Coolwalk kokpit düzeniyle kullanabileceğiniz *AutoKokpit v2.2* hazırdır.
 
-📥 *1. AutoKokpit APK İndirme Linki:*
-👉 https://gofile.io/d/TzjwmJNr
+📥 *1. AutoKokpit v2.2 APK İndirme Linki (GitHub):*
+👉 https://github.com/mgkmgk/AutoKokpit/raw/main/releases/AutoKokpit-v2.2.apk
 
 📥 *2. KingInstaller İndirme Linki (Araç ekranında çıkması için kurucu araç):*
 👉 https://github.com/fcaronte/KingInstaller/releases/download/1.3/KingInstaller.apk
@@ -46,9 +46,10 @@ Google, Play Store dışından normal yöntemle kurulan video uygulamalarını a
 • Arama kutusuna dokunduğunuzda sürüş sırasında kilitlenmeyen *Büyük Türkçe Ekran Klavyesi* otomatik açılır.
 • Sağdaki *Ekran Oranı* tuşuyla videoyu *%75, %88 veya %100 Tam Ekran* yapabilirsiniz.
 
-🗺️ *4. Bölünmüş Ekran (2/3 Video + 1/3 Türkçe Sesli Navigasyon):*
-• Sol üstteki *Kokpit* menüsünden *"Harita Böl"* tuşuna basarak ekranın bir tarafında video/TV oynarken diğer tarafında canlı haritayı açabilirsiniz.
-• Mikrofona dokunup *"Beni Kadıköy'e götür"* diyerek veya klavyeden hedef yazarak Türkçe sesli yol tarifi başlatabilirsiniz.
+🗺️ *4. Coolwalk Bölünmüş Ekran & 3D Koyu Harita + Canlı Trafik:*
+• Araç açıldığında doğrudan solda *3D Koyu Navigasyon Haritası* (canlı trafik katmanlı, yazıları ters dönmeyen sürüş yönü) ve sağda *TV/YouTube + hızlı ikonlar* açılır.
+• Haritadaki *⛶* tuşuyla tek dokunuşta tam ekran videoya geçebilir, alttaki *Maps / Yandex* tuşlarıyla harici navigasyona geçebilirsiniz.
+• Mikrofona dokunup *"Beni Kadıköy'e götür"*, *"Netflix aç"*, *"sesi aç"*, *"kota modunu aç"* gibi Türkçe sesli komutlar verebilirsiniz.
 
 🍃 *5. Kota Dostu (Veri Tasarrufu) Modu:*
 • Mobil internet kotanızın hızlı bitmemesi için telefon ekranının üstündeki veya araç Kokpit menüsündeki *"🍃 Kota: AÇIK"* butonuna basarak yayınları 360p/480p ekonomik moda alabilirsiniz (~%75 daha az internet harcar).

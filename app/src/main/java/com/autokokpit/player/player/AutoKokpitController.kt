@@ -136,6 +136,10 @@ class AutoKokpitController private constructor(context: Context) : KokpitOverlay
                 _playbackMode.value = PlaybackMode.YOUTUBE
                 _statusMessage.value = "Hazır • Kendi M3U veya Xtream IPTV listenizi ekleyebilirsiniz"
             }
+            if (_isCarConnected.value) {
+                surfaceRenderer.updateIdleMediaSummary(currentNowPlayingSummary(), exoPlayer.isPlaying)
+                refreshKokpitOverlayIfVisible()
+            }
             onCarUiInvalidate?.invoke()
         }
     }
@@ -274,6 +278,7 @@ class AutoKokpitController private constructor(context: Context) : KokpitOverlay
             exoPlayer.clearMediaItems()
             _isPlaying.value = false
             _isIptvLineActive.value = false
+            surfaceRenderer.updateIdleMediaSummary(currentNowPlayingSummary(), false)
         }
     }
 
@@ -283,6 +288,7 @@ class AutoKokpitController private constructor(context: Context) : KokpitOverlay
         _isCarConnected.value = true
 
         val title = currentNowPlayingSummary()
+        assistantManager.startLiveGpsTracking()
         surfaceRenderer.attachSurface(
             surface = surface,
             width = width,
@@ -292,12 +298,16 @@ class AutoKokpitController private constructor(context: Context) : KokpitOverlay
             mode = _playbackMode.value,
             initialYoutubeUrl = _currentYouTubeUrl.value,
             osdTitle = title,
+            initialLat = assistantManager.lastKnownLat,
+            initialLon = assistantManager.lastKnownLon,
+            initialBearing = assistantManager.lastKnownBearing,
             callbacks = this,
             onUrlChanged = { newUrl ->
                 _currentYouTubeUrl.value = newUrl
                 repository.saveLastYouTubeUrl(newUrl)
             }
         )
+        surfaceRenderer.updateIdleMediaSummary(title, exoPlayer.isPlaying)
 
         if (!hasGreetedThisSession) {
             hasGreetedThisSession = true
@@ -339,17 +349,39 @@ class AutoKokpitController private constructor(context: Context) : KokpitOverlay
         _statusMessage.value = "Android Auto kapandı • 🛡️ IPTV hattı kapatıldı ve park yeri kaydedildi"
     }
 
-    fun toggleKokpitOverlayOnCar() {
+    private fun buildQuickKokpitChannels(): List<IptvChannel> {
         val favSet = _favoriteIds.value
         val favChannels = _channels.value.filter { it.id in favSet }
-        val quickChannels = if (favChannels.size >= 4) {
+        return if (favChannels.size >= 4) {
             favChannels
         } else {
             (favChannels + _channels.value).distinctBy { it.id }
         }
+    }
 
+    fun showKokpitOverlayOnCar() {
+        surfaceRenderer.showKokpitDashboard(
+            quickChannels = buildQuickKokpitChannels(),
+            shortcuts = _webShortcuts.value,
+            nowPlayingText = currentNowPlayingSummary(),
+            isIptvLineActive = _isIptvLineActive.value,
+            eqPresetName = assistantManager.currentEqPresetName
+        )
+    }
+
+    private fun refreshKokpitOverlayIfVisible() {
+        surfaceRenderer.refreshKokpitDashboardIfVisible(
+            quickChannels = buildQuickKokpitChannels(),
+            shortcuts = _webShortcuts.value,
+            nowPlayingText = currentNowPlayingSummary(),
+            isIptvLineActive = _isIptvLineActive.value,
+            eqPresetName = assistantManager.currentEqPresetName
+        )
+    }
+
+    fun toggleKokpitOverlayOnCar() {
         surfaceRenderer.toggleKokpitDashboard(
-            quickChannels = quickChannels,
+            quickChannels = buildQuickKokpitChannels(),
             shortcuts = _webShortcuts.value,
             nowPlayingText = currentNowPlayingSummary(),
             isIptvLineActive = _isIptvLineActive.value,
@@ -689,7 +721,8 @@ class AutoKokpitController private constructor(context: Context) : KokpitOverlay
     fun toggleSplitMapOnCar() {
         val mode = surfaceRenderer.cycleSplitMapMode(
             assistantManager.lastKnownLat,
-            assistantManager.lastKnownLon
+            assistantManager.lastKnownLon,
+            assistantManager.lastKnownBearing
         )
         if (mode != 0) {
             assistantManager.startLiveGpsTracking()
@@ -697,8 +730,8 @@ class AutoKokpitController private constructor(context: Context) : KokpitOverlay
             assistantManager.stopLiveGpsTracking()
         }
         val modeDesc = when (mode) {
-            1 -> "🗺️ Bölünmüş Ekran: Solda 2/3 Video • Sağda 1/3 Harita"
-            2 -> "🗺️ Bölünmüş Ekran: Solda 1/3 Harita • Sağda 2/3 Video"
+            1 -> "🗺️ Bölünmüş Ekran: Solda 1/3 Harita • Sağda 2/3 Video"
+            2 -> "🗺️ Bölünmüş Ekran: Solda 2/3 Video • Sağda 1/3 Harita"
             else -> "🎬 Tam Ekran Video (Harita Kapalı)"
         }
         _statusMessage.value = modeDesc
@@ -709,7 +742,8 @@ class AutoKokpitController private constructor(context: Context) : KokpitOverlay
         if (clean.isEmpty()) return
         surfaceRenderer.ensureSplitMapOpen(
             assistantManager.lastKnownLat,
-            assistantManager.lastKnownLon
+            assistantManager.lastKnownLon,
+            assistantManager.lastKnownBearing
         )
         assistantManager.searchAndStartVoiceNavigation(
             destinationQuery = clean,
@@ -722,7 +756,8 @@ class AutoKokpitController private constructor(context: Context) : KokpitOverlay
                 surfaceRenderer.updateNavigationRouteOnMap(
                     route = route,
                     currentLat = assistantManager.lastKnownLat,
-                    currentLon = assistantManager.lastKnownLon
+                    currentLon = assistantManager.lastKnownLon,
+                    currentBearing = assistantManager.lastKnownBearing
                 )
             }
         )
@@ -767,6 +802,16 @@ class AutoKokpitController private constructor(context: Context) : KokpitOverlay
         surfaceRenderer.showOsdMessage("🗣️ \"$text\"")
 
         // 0. Bölünmüş Harita & Sesli Navigasyon Komutları ("Beni Kadıköy'e götür", "Ankara yol tarifi", "Haritayı aç")
+        if (lower.contains("yandex")) {
+            openExternalNavigationApp(preferYandex = true)
+            assistantManager.speakText("Yandex Navigasyon açılıyor.")
+            return
+        }
+        if (lower.contains("google harita") || lower.contains("google maps")) {
+            openExternalNavigationApp(preferYandex = false)
+            assistantManager.speakText("Google Haritalar açılıyor.")
+            return
+        }
         if (lower == "haritayı aç" || lower == "harita aç" || lower == "harita böl" || lower == "ekranı böl") {
             toggleSplitMapOnCar()
             assistantManager.speakText("Bölünmüş harita ekranı açıldı.")
@@ -797,7 +842,43 @@ class AutoKokpitController private constructor(context: Context) : KokpitOverlay
             }
         }
 
-        // 1. Duraklat / Devam Et / Durdur
+        // 1. Sistem & Kokpit Sesli Kontrol Komutları (Ses seviyesi, Ekran Boyutu, Kota Modu, Ekolayzır, Telefonu Kullan)
+        if (lower.contains("sesi aç") || lower.contains("sesi yükselt") || lower.contains("ses ver")) {
+            val am = appContext.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+            am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_RAISE, android.media.AudioManager.FLAG_SHOW_UI)
+            am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_RAISE, 0)
+            assistantManager.speakText("Ses yükseltildi.")
+            return
+        }
+        if (lower.contains("sesi kıs") || lower.contains("sesi azalt") || lower.contains("sessize al")) {
+            val am = appContext.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+            am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_LOWER, android.media.AudioManager.FLAG_SHOW_UI)
+            am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_LOWER, 0)
+            assistantManager.speakText("Ses kısıldı.")
+            return
+        }
+        if (lower.contains("kota") || lower.contains("veri tasarrufu")) {
+            val state = toggleDataSaverMode()
+            assistantManager.speakText(if (state) "Kota dostu veri tasarrufu modu açıldı." else "Tam kalite moduna geçildi.")
+            return
+        }
+        if (lower.contains("tam ekran") || lower.contains("ölçeği büyüt") || lower.contains("ekran oranı")) {
+            toggleFullscreenOrAspectRatio()
+            assistantManager.speakText("Ekran boyutu değiştirildi.")
+            return
+        }
+        if (lower.contains("ekolayzır") || lower.contains("bas aç") || lower.contains("ses efekti")) {
+            val preset = assistantManager.cycleEqPreset()
+            assistantManager.speakText("Ekolayzır $preset moduna alındı.")
+            return
+        }
+        if (lower.contains("ana sayfa") || lower.contains("kokpit")) {
+            toggleKokpitOverlayOnCar()
+            assistantManager.speakText("Kokpit ana ekranı açıldı.")
+            return
+        }
+
+        // 1b. Duraklat / Devam Et / Durdur
         if (lower == "duraklat" || lower == "durdur" || lower == "kapat") {
             togglePlayPause()
             assistantManager.speakText("Tamam, durduruldu.")
@@ -842,23 +923,28 @@ class AutoKokpitController private constructor(context: Context) : KokpitOverlay
             return
         }
 
-        // 4. IPTV Kanal Açma ("... kanalını aç")
-        val cleanChannelTarget = lower
-            .replace("kanalını", "")
-            .replace("kanalı", "")
-            .replace("televizyonu", "")
-            .replace("tv'yi", "")
-            .replace("aç", "")
-            .replace("oynat", "")
-            .trim()
+        // 4. IPTV Kanal Açma (Doğal Türkçe Ekler + Yanlış Duyulan Kanal Adı Düzeltici + Bulanık/Fuzzy Eşleştirme)
+        val cleanChannelTarget = stripTurkishSpokenFillers(lower)
+        val phoneticTarget = normalizeTurkishPhonetics(cleanChannelTarget)
 
-        if (cleanChannelTarget.length >= 2 && _channels.value.isNotEmpty()) {
-            val matchedChannel = _channels.value.firstOrNull { ch ->
-                ch.name.lowercase(Locale("tr", "TR")).contains(cleanChannelTarget)
-            }
+        if (phoneticTarget.length >= 2 && _channels.value.isNotEmpty()) {
+            val matchedChannel = findBestMatchingChannel(phoneticTarget)
             if (matchedChannel != null) {
                 selectChannel(matchedChannel)
                 assistantManager.speakText("${matchedChannel.name} açılıyor.")
+                return
+            }
+        }
+
+        // 4b. Dijital Sinema Platformu Kısayollarını Sesle Açma ("Netflix aç", "Disney Plus aç", "Tabii aç", "Exxen aç")
+        if (phoneticTarget.length >= 3) {
+            val matchedShortcut = _webShortcuts.value.firstOrNull { sc ->
+                val normSc = normalizeTurkishPhonetics(sc.title)
+                normSc == phoneticTarget || normSc.contains(phoneticTarget) || phoneticTarget.contains(normSc)
+            }
+            if (matchedShortcut != null) {
+                switchToYouTube(matchedShortcut.url)
+                assistantManager.speakText("${matchedShortcut.title} açılıyor.")
                 return
             }
         }
@@ -878,8 +964,77 @@ class AutoKokpitController private constructor(context: Context) : KokpitOverlay
         openIptvCategoriesOnCar()
     }
 
+    fun openExternalNavigationApp(preferYandex: Boolean = false) {
+        val activeDest = assistantManager.getActiveDestination()
+        val pm = appContext.packageManager
+        val hasYandexNavi = pm.getLaunchIntentForPackage("ru.yandex.yandexnavi") != null
+        val hasYandexMaps = pm.getLaunchIntentForPackage("ru.yandex.yandexmaps") != null
+        val hasGoogleMaps = pm.getLaunchIntentForPackage("com.google.android.apps.maps") != null
+
+        val launched = runCatching {
+            if (preferYandex && (hasYandexNavi || hasYandexMaps)) {
+                val uri = if (activeDest != null) {
+                    Uri.parse("yandexnavi://build_route_on_map?lat_to=${activeDest.first}&lon_to=${activeDest.second}")
+                } else {
+                    Uri.parse("yandexnavi://")
+                }
+                val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, uri).apply {
+                    setPackage(if (hasYandexNavi) "ru.yandex.yandexnavi" else "ru.yandex.yandexmaps")
+                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                appContext.startActivity(intent)
+                "🧭 Yandex Navigasyon açıldı"
+            } else if (hasGoogleMaps) {
+                val intent = if (activeDest != null) {
+                    android.content.Intent(
+                        android.content.Intent.ACTION_VIEW,
+                        Uri.parse("google.navigation:q=${activeDest.first},${activeDest.second}")
+                    ).apply {
+                        setPackage("com.google.android.apps.maps")
+                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                } else {
+                    pm.getLaunchIntentForPackage("com.google.android.apps.maps")!!.apply {
+                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                }
+                appContext.startActivity(intent)
+                "📍 Google Haritalar açıldı"
+            } else {
+                val geoUri = if (activeDest != null) {
+                    Uri.parse("geo:${activeDest.first},${activeDest.second}?q=${Uri.encode(activeDest.third)}")
+                } else {
+                    Uri.parse("geo:${assistantManager.lastKnownLat},${assistantManager.lastKnownLon}")
+                }
+                appContext.startActivity(
+                    android.content.Intent(android.content.Intent.ACTION_VIEW, geoUri).apply {
+                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                )
+                "🗺️ Harita uygulaması açıldı"
+            }
+        }.getOrElse {
+            "⚠️ ${if (preferYandex) "Yandex Navigasyon" else "Google Haritalar"} telefonda bulunamadı"
+        }
+
+        _statusMessage.value = launched
+        surfaceRenderer.showOsdMessage(launched)
+    }
+
     override fun onSwitchToYouTube() {
         openYouTubeHomeOnCar()
+    }
+
+    override fun onOpenKokpitDashboard() {
+        showKokpitOverlayOnCar()
+    }
+
+    override fun onStartDefaultIptvPlay() {
+        selectChannel(_currentChannel.value)
+    }
+
+    override fun onOpenExternalNav(preferYandex: Boolean) {
+        openExternalNavigationApp(preferYandex)
     }
 
     override fun onCycleEqualizer() {
@@ -924,6 +1079,83 @@ class AutoKokpitController private constructor(context: Context) : KokpitOverlay
 
     override fun onSelectShortcut(shortcut: WebShortcut) {
         switchToYouTube(shortcut.url)
+    }
+
+    private fun stripTurkishSpokenFillers(lower: String): String {
+        return lower
+            .replace("lütfen", "")
+            .replace("açar mısın", "")
+            .replace("açar mısınız", "")
+            .replace("açabilir misin", "")
+            .replace("koyar mısın", "")
+            .replace("izleyelim", "")
+            .replace("dinleyelim", "")
+            .replace("kanalını", "")
+            .replace("kanalı", "")
+            .replace("televizyonunu", "")
+            .replace("televizyonu", "")
+            .replace("tv'yi", "tv")
+            .replace("tvyi", "tv")
+            .replace("'yi", "")
+            .replace("'yı", "")
+            .replace("'yu", "")
+            .replace("'yü", "")
+            .replace("'i", "")
+            .replace("'ı", "")
+            .replace("'u", "")
+            .replace("'ü", "")
+            .replace("aç", "")
+            .replace("oynat", "")
+            .replace("başlat", "")
+            .replace("koy", "")
+            .trim()
+    }
+
+    private fun normalizeTurkishPhonetics(input: String): String {
+        return input.lowercase(Locale("tr", "TR"))
+            .replace("şov", "show")
+            .replace("sov", "show")
+            .replace("beyin", "bein")
+            .replace("be in", "bein")
+            .replace("biin", "bein")
+            .replace("efem", "fm")
+            .replace("pover", "power")
+            .replace("pavır", "power")
+            .replace("foks", "fox")
+            .replace("ti vi", "tv")
+            .replace("tivi", "tv")
+            .replace(" bir", " 1")
+            .replace(" iki", " 2")
+            .replace(" üç", " 3")
+            .replace(" dört", " 4")
+            .replace(" beş", " 5")
+            .replace("hd", "")
+            .replace("4k", "")
+            .replace("fhd", "")
+            .replace("tr:", "")
+            .replace("sd:", "")
+            .replace(Regex("[^a-z0-9ğüşıöç ]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
+    private fun findBestMatchingChannel(phoneticTarget: String): IptvChannel? {
+        val list = _channels.value
+        if (list.isEmpty()) return null
+        list.firstOrNull { ch ->
+            val normCh = normalizeTurkishPhonetics(ch.name)
+            normCh == phoneticTarget || normCh.contains(phoneticTarget) || phoneticTarget.contains(normCh)
+        }?.let { return it }
+
+        val targetTokens = phoneticTarget.split(" ").filter { it.length >= 2 }
+        if (targetTokens.isEmpty()) return null
+        return list.maxByOrNull { ch ->
+            val normCh = normalizeTurkishPhonetics(ch.name)
+            targetTokens.count { tok -> normCh.contains(tok) }
+        }?.takeIf { ch ->
+            val normCh = normalizeTurkishPhonetics(ch.name)
+            targetTokens.count { tok -> normCh.contains(tok) } > 0
+        }
     }
 
     // --- YouTube Oturum & Çerez Senkronizasyonu ---

@@ -4,9 +4,9 @@
 
 ---
 
-## 📥 İndirme (Hazır APK)
+## 📥 İndirme (Hazır APK – v2.2)
 
-* **AutoKokpit APK (`v2.0`)**: [Releases Sayfasından İndirin](./releases/AutoKokpit-v2.0.apk) *(veya alternatif indirme: [GoFile Linki](https://gofile.io/d/TzjwmJNr))*
+* **AutoKokpit APK (`v2.2`)**: [AutoKokpit-v2.2.apk İndir](./releases/AutoKokpit-v2.2.apk) *(Doğrudan link: https://github.com/mgkmgk/AutoKokpit/raw/main/releases/AutoKokpit-v2.2.apk)*
 * **KingInstaller APK (`v1.3` - Araç ekranında görünmesi için kurucu araç)**: [KingInstaller.apk İndir](https://github.com/fcaronte/KingInstaller/releases/download/1.3/KingInstaller.apk)
 
 ---
@@ -34,21 +34,25 @@ Google, Play Store dışından normal yöntemle kurulan video uygulamalarını A
 
 ---
 
-## ✨ Öne Çıkan Özellikler
+## ✨ Öne Çıkan Özellikler (v2.2)
 
+* **🗺️ Coolwalk Bölünmüş Kokpit & 3D Koyu Navigasyon Haritası**:
+  * Araç çalıştırıldığında siyah ekran yerine doğrudan **solda canlı 3D Koyu Harita**, **sağ üstte TV/YouTube penceresi** ve **sağ altta hızlı uygulama ikonları** (*Hedef • YouTube • Sinema • TV*) açılır.
+  * 3D eğimli sürüş kamerası (MapLibre GL) aracın gidiş yönüne göre pürüzsüz döner; **sokak isimleri asla ters dönmez** ve mavi yön oku her zaman **ileri** bakar.
+  * Harita üstünde yüzen koyu yeşil yön kartı, altta canlı hız/süre bandı, **`🚦 Trafik`** katmanı ve tek tuşla **`📍 Maps` / `🧭 Yandex`** geçiş butonları bulunur.
+  * **`⛶`** tuşuyla tek dokunuşta **Coolwalk Kokpit → 1/3 Harita + 2/3 Geniş Video → %100 Tam Ekran Video** arasında geçiş yapılır.
 * **📺 Kendi IPTV Listenizi (M3U veya Xtream Codes) Oynatın**:
   * Uygulama içerisinde hiçbir yerleşik kanal bulunmaz. Telefon uygulamasındaki **IPTV** sekmesinden kendi **M3U linkinizi**, **#EXTM3U metninizi** veya **Xtream Codes (Sunucu / Kullanıcı Adı / Şifre)** bilgilerinizi girerek kanallarınızı yükleyebilirsiniz.
   * **"Gizle"** butonundan görmek istemediğiniz yabancı ülke/kategori gruplarını gizleyebilirsiniz.
   * Araç ekranında üstteki **TV ikonuna** bastığınızda kanallarınız *Spor, Ulusal, Haber, Sinema* gibi görsel kategoriler halinde 0 ms gecikmeyle açılır.
 * **🛡️ Tek-Cihaz (1-Connection) IPTV Ban Koruması**:
   * IPTV izlerken YouTube'a geçtiğinizde, yayını durdurduğunuzda veya araç kontağını kapattığınızda uygulama IPTV sunucu bağlantısını **tamamen keser (`stop + clearMediaItems`)**. Böylece hesabınız açık kalmaz ve tek bağlantılı IPTV üyeliğiniz banlanmaz.
-* **▶️ Doğrudan YouTube & SponsorBlock & Sürüş Klavyesi**:
-  * Araç ekranında **YouTube** ikonuna bastığınızda doğrudan YouTube Ana Sayfası açılır.
+* **🎬 8 Hazır Dijital Sinema & Dizi Platformu + YouTube & SponsorBlock**:
+  * **YouTube, Netflix, Disney+, Amazon Prime Video, TRT Tabii, Exxen, TOD TV, Max / BluTV, PuhuTV** tek dokunuşluk kartlar olarak hazırdır.
   * Arama kutusuna dokunduğunuzda sürüş sırasında kilitlenmeyen **Büyük Türkçe Ekran Klavyesi** otomatik açılır.
   * Sağdaki **Ekran Oranı** tuşuyla videoyu **%75, %88 veya %100 Tam Ekran** yapabilirsiniz.
-* **🗺️ Bölünmüş Ekran (2/3 Video + 1/3 Türkçe Sesli Navigasyon)**:
-  * Sol üstteki **Kokpit** menüsünden **"Harita Böl"** tuşuna basarak ekranın bir tarafında video/TV oynarken diğer tarafında canlı haritayı (sol veya sağ) açabilirsiniz.
-  * Mikrofona dokunup *"Beni Kadıköy'e götür"* diyerek veya klavyeden hedef yazarak Türkçe sesli yol tarifi başlatabilirsiniz.
+* **🎙️ Gelişmiş Türkçe Sesli Komut & Yanlış Duyma Düzeltici**:
+  * *"şov tv aç"*, *"beyin spor bir"*, *"trt bir"*, *"Netflix aç"*, *"Beni Kadıköy'e götür"*, *"Yandex aç"*, *"sesi aç/kıs"*, *"kota modunu aç"*, *"ekolayzır"* gibi doğal Türkçe komutları anlar ve uygular.
 * **🍃 Kota Dostu (Veri Tasarrufu) Modu**:
   * Mobil internet kotanızın hızlı bitmemesi için telefon ekranının üstündeki veya araç Kokpit menüsündeki **"🍃 Kota: AÇIK"** butonuna basarak yayınları `360p/480p` ekonomik moda alabilirsiniz (~%75 daha az mobil veri harcar).
 * **📍 "Arabam Nerede?" (Otomatik Park Konumu Kaydedici)**:

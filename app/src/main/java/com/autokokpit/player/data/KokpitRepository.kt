@@ -76,6 +76,20 @@ class KokpitRepository(context: Context) {
     fun getHiddenCategories(): Set<String> =
         prefs.getStringSet("hidden_categories", emptySet())?.toSet() ?: emptySet()
 
+    fun getPinnedPhoneApps(): Set<String> =
+        prefs.getStringSet("pinned_phone_apps", emptySet())?.toSet() ?: emptySet()
+
+    fun togglePinnedPhoneApp(packageName: String): Set<String> {
+        val current = getPinnedPhoneApps().toMutableSet()
+        if (current.contains(packageName)) {
+            current.remove(packageName)
+        } else {
+            current.add(packageName)
+        }
+        prefs.edit().putStringSet("pinned_phone_apps", current).apply()
+        return current
+    }
+
     fun toggleHiddenCategory(category: String): Set<String> {
         val current = getHiddenCategories().toMutableSet()
         if (current.contains(category)) {

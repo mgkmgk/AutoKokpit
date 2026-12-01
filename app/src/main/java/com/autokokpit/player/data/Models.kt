@@ -91,6 +91,54 @@ object DefaultKokpitCatalog {
             title = "4K Doğa & Sürüş Videoları",
             subtitle = "Yüksek çözünürlüklü manzara videoları",
             url = "https://m.youtube.com/results?search_query=4k+scenic+drive+video"
+        ),
+        WebShortcut(
+            id = "web_netflix",
+            title = "Netflix",
+            subtitle = "Tam ekran sinema, dizi ve film platformu",
+            url = "https://www.netflix.com"
+        ),
+        WebShortcut(
+            id = "web_disney",
+            title = "Disney+",
+            subtitle = "Disney, Marvel, Star Wars ve National Geographic",
+            url = "https://www.disneyplus.com"
+        ),
+        WebShortcut(
+            id = "web_prime",
+            title = "Amazon Prime Video",
+            subtitle = "Prime orijinal dizi ve filmleri",
+            url = "https://www.primevideo.com"
+        ),
+        WebShortcut(
+            id = "web_tabii",
+            title = "TRT Tabii",
+            subtitle = "Dizi, film ve belgesel platformu",
+            url = "https://www.tabii.com"
+        ),
+        WebShortcut(
+            id = "web_exxen",
+            title = "Exxen",
+            subtitle = "Dijital içerik ve spor platformu",
+            url = "https://www.exxen.com"
+        ),
+        WebShortcut(
+            id = "web_tod",
+            title = "TOD TV",
+            subtitle = "Canlı spor ve eğlence platformu",
+            url = "https://www.todtv.com.tr"
+        ),
+        WebShortcut(
+            id = "web_blutv",
+            title = "Max / BluTV",
+            subtitle = "Yerli ve yabancı özel yapımlar",
+            url = "https://www.blutv.com"
+        ),
+        WebShortcut(
+            id = "web_puhutv",
+            title = "PuhuTV",
+            subtitle = "Ücretsiz yerli dizi ve sinema filmleri",
+            url = "https://puhutv.com"
         )
     )
 }

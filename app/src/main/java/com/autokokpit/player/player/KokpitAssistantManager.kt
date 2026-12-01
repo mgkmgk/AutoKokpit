@@ -72,8 +72,9 @@ class KokpitAssistantManager(
         private set
     var lastKnownLon: Double = 32.8663
         private set
-    var lastKnownBearing: Float = 0f
+    var lastKnownBearing: Float = -1f
         private set
+    private var prevBearingLocation: Location? = null
 
     var onGpsUpdateForMap: ((Double, Double, Float, String, String) -> Unit)? = null
 
@@ -121,7 +122,9 @@ class KokpitAssistantManager(
             if (best != null) {
                 lastKnownLat = best.latitude
                 lastKnownLon = best.longitude
-                lastKnownBearing = best.bearing
+                if (best.hasBearing() && best.bearing != 0f) {
+                    lastKnownBearing = ((best.bearing % 360f) + 360f) % 360f
+                }
             }
         }
     }
@@ -147,8 +150,20 @@ class KokpitAssistantManager(
                     override fun onLocationChanged(loc: Location) {
                         lastKnownLat = loc.latitude
                         lastKnownLon = loc.longitude
-                        if (loc.hasBearing()) {
-                            lastKnownBearing = loc.bearing
+                        val prevLoc = prevBearingLocation
+                        val movedMeters = if (prevLoc != null) prevLoc.distanceTo(loc) else Float.MAX_VALUE
+                        if (loc.hasBearing() && loc.speed >= 1.5f) {
+                            lastKnownBearing = ((loc.bearing % 360f) + 360f) % 360f
+                            prevBearingLocation = Location(loc)
+                        } else if (prevLoc != null && movedMeters >= 5f) {
+                            val computedBearing = prevLoc.bearingTo(loc)
+                            lastKnownBearing = ((computedBearing % 360f) + 360f) % 360f
+                            prevBearingLocation = Location(loc)
+                        } else if (prevLoc == null) {
+                            if (loc.hasBearing() && loc.bearing != 0f) {
+                                lastKnownBearing = ((loc.bearing % 360f) + 360f) % 360f
+                            }
+                            prevBearingLocation = Location(loc)
                         }
                         evaluateTurnByTurnVoiceProgress(loc)
                     }
@@ -179,13 +194,16 @@ class KokpitAssistantManager(
     }
 
     private fun evaluateTurnByTurnVoiceProgress(loc: Location) {
+        val speedKmh = if (loc.hasSpeed()) (loc.speed * 3.6f).roundToInt().coerceAtLeast(0) else 0
         val route = activeRoute ?: run {
+            val topLabel = if (speedKmh >= 5) "Canlı 3D Sürüş" else "3D Navigasyon Hazır"
+            val subLabel = if (speedKmh >= 5) "🚗 $speedKmh km/s • Hedef için 🔍" else "📍 Canlı 3D Harita • Hedef Seç"
             onGpsUpdateForMap?.invoke(
                 loc.latitude,
                 loc.longitude,
                 lastKnownBearing,
-                "Canlı Konum Takibi Aktif",
-                "Sesli veya klavyeyle hedef seçebilirsiniz"
+                topLabel,
+                subLabel
             )
             return
         }
@@ -367,6 +385,11 @@ class KokpitAssistantManager(
                 speakText("Hedef bulunamadı, lütfen tekrar söyleyin.")
             }
         }
+    }
+
+    fun getActiveDestination(): Triple<Double, Double, String>? {
+        val r = activeRoute ?: return null
+        return Triple(r.destLat, r.destLon, r.destinationTitle)
     }
 
     private fun buildTurkishManeuverText(type: String, modifier: String, road: String): String {
