@@ -1,9 +1,9 @@
-🚗 *AutoKokpit v2.2 – Android Auto 3D Navigasyon & Multimedya Kokpiti* 🎬🗺️
+🚗 *AutoKokpit v2.3 – Android Auto Multimedya Kokpiti* 🎬📺🎙️
 
-Araç ekranında (Android Auto) açılışta doğrudan *3D Koyu Navigasyon Haritası + Canlı TV / YouTube* yan yana Coolwalk kokpit düzeniyle kullanabileceğiniz *AutoKokpit v2.2* hazırdır.
+Araç ekranında (Android Auto) hem *YouTube*, hem *8 Dijital Sinema Platformu*, hem kendi *IPTV (M3U / Xtream)* listenizi izleyebileceğiniz, tek tuşla *Haritaya geçip arkada kesintisiz dinleyebileceğiniz* ve araç kapanınca *Telegram'a otomatik park konumu* atan *AutoKokpit v2.3* hazırdır!
 
-📥 *1. AutoKokpit v2.2 APK İndirme Linki (GitHub):*
-👉 https://github.com/mgkmgk/AutoKokpit/raw/main/releases/AutoKokpit-v2.2.apk
+📥 *1. AutoKokpit v2.3 APK İndirme Linki (Yeni Neon Zümrüt Simge):*
+👉 https://github.com/mgkmgk/AutoKokpit/raw/main/releases/AutoKokpit-v2.3.apk
 
 📥 *2. KingInstaller İndirme Linki (Araç ekranında çıkması için kurucu araç):*
 👉 https://github.com/fcaronte/KingInstaller/releases/download/1.3/KingInstaller.apk
@@ -22,37 +22,33 @@ Google, Play Store dışından normal yöntemle kurulan video uygulamalarını a
 *(Not: Samsung telefonlarda kurulumdan önce Ayarlar -> Güvenlik ve Gizlilik -> Otomatik Engelleyici özelliğini kapalı konuma getirin).*
 
 *2. Adım – APK'yı KingInstaller ile Kurun (Çok Önemli!):*
-• Yukarıdaki GoFile linkinden indirdiğiniz *AutoKokpit APK* dosyasına doğrudan tıklayarak kurmayın!
+• İndirdiğiniz *AutoKokpit-v2.3.apk* dosyasına doğrudan tıklayarak kurmayın!
 • Önce *KingInstaller* uygulamasını telefonunuza kurup açın.
-• KingInstaller içinden *"Select File"* butonuna basıp indirdiğiniz *AutoKokpit APK* dosyasını seçin ve *"Install as Google Play"* diyerek kurun.
+• KingInstaller içinden *"Select File"* butonuna basıp *AutoKokpit-v2.3.apk* dosyasını seçin ve *"Install as Google Play"* diyerek kurun.
 *(Not: Android 14 / 15 / 16 cihazlarda bu adım uygulamanın araç ekranında çıkması için şarttır).*
 
 *3. Adım – Uygulamayı İlk Kez Telefonda Açın:*
-• Kurulum bitince AutoKokpit'i ilk kez *telefonunuzda açın* ve Sesli Komut / Navigasyon için istediği *Mikrofon* ile *Konum* izinlerini onaylayın. Artık aracınıza bağlayabilirsiniz!
+• Kurulum bitince AutoKokpit'i ilk kez *telefonunuzda açın* ve Sesli Komut / Park Konumu için istediği *Mikrofon* ile *Konum* izinlerini onaylayın. Artık aracınıza bağlayabilirsiniz!
 
 ---
-✨ *ÖNE ÇIKAN ÖZELLİKLER & KULLANIM İPUÇLARI*
+✨ *v2.3 ÖNE ÇIKAN ÖZELLİKLER*
 
-📺 *1. Kendi IPTV Listenizi (M3U veya Xtream) Ekleme:*
-• Uygulama içerisinde hazır kanal bulunmaz. Telefon uygulamasındaki *IPTV* sekmesinden kendi *M3U linkinizi* yapıştırabilir veya *Xtream Codes (Sunucu / Kullanıcı Adı / Şifre)* bilgilerinizi girerek kanallarınızı yükleyebilirsiniz.
-• *"Gizle"* butonundan görmek istemediğiniz yabancı ülke/kategori gruplarını gizleyebilirsiniz.
-• Araç ekranında üstteki *TV ikonuna* bastığınızda kanallarınız *Spor, Ulusal, Haber, Sinema* gibi görsel kategoriler halinde anında açılır.
+🗺️ *1. Tek Tuşla Haritaya Geç – Yayın Arkada Devam Etsin:*
+• Sağ üstteki *🗺️ Harita* ikonuna bastığınızda (veya sesli *"Haritayı aç"* / *"Yandex aç"* dediğinizde) araçtaki orijinal Haritalar ön plana gelir; TV veya YouTube sesiniz arka planda kesintisiz çalmaya devam eder!
 
-🛡️ *2. Tek-Cihaz (1-Connection) IPTV Ban Koruması:*
-• IPTV izlerken YouTube'a geçtiğinizde, yayını durdurduğunuzda veya araç kontağını kapattığınızda uygulama IPTV sunucu bağlantısını *tamamen keser*. Böylece hesabınız açık kalmaz ve tek bağlantılı IPTV üyeliğiniz banlanmaz.
+✈️ *2. Kontak Kapanınca Telegram'a Otomatik Park Konumu:*
+• Araç kapatıldığında park yeriniz otomatik kaydedilir ve açıksa Telegram'a hem harita pini hem Google Haritalar yürüyüş linki olarak mesaj atılır (*🔍 ID Bul* ile 30 sn kurulum).
 
-▶️ *3. YouTube & SponsorBlock & Sürüş Klavyesi:*
-• Araç ekranında *YouTube* ikonuna bastığınızda doğrudan YouTube Ana Sayfası açılır.
-• Arama kutusuna dokunduğunuzda sürüş sırasında kilitlenmeyen *Büyük Türkçe Ekran Klavyesi* otomatik açılır.
-• Sağdaki *Ekran Oranı* tuşuyla videoyu *%75, %88 veya %100 Tam Ekran* yapabilirsiniz.
+📺 *3. Kendi IPTV Listenizi (M3U veya Xtream) Ekleme + Ban Koruması:*
+• Uygulama içerisinde hazır kanal bulunmaz; telefon uygulamasından kendi M3U veya Xtream listenizi ekleyebilirsiniz.
+• YouTube'a geçince, durdurunca veya kontak kapanınca IPTV sunucu bağlantısı tamamen kesilir (tek bağlantılı hat ban koruması).
 
-🗺️ *4. Coolwalk Bölünmüş Ekran & 3D Koyu Harita + Canlı Trafik:*
-• Araç açıldığında doğrudan solda *3D Koyu Navigasyon Haritası* (canlı trafik katmanlı, yazıları ters dönmeyen sürüş yönü) ve sağda *TV/YouTube + hızlı ikonlar* açılır.
-• Haritadaki *⛶* tuşuyla tek dokunuşta tam ekran videoya geçebilir, alttaki *Maps / Yandex* tuşlarıyla harici navigasyona geçebilirsiniz.
-• Mikrofona dokunup *"Beni Kadıköy'e götür"*, *"Netflix aç"*, *"sesi aç"*, *"kota modunu aç"* gibi Türkçe sesli komutlar verebilirsiniz.
+🎬 *4. YouTube + 8 Dijital Sinema Platformu + Gelişmiş Türkçe Sesli Komut:*
+• YouTube, Netflix, Disney+, Prime Video, TRT Tabii, Exxen, TOD TV, BluTV ve PuhuTV tek kokpitte.
+• *"Şov TV aç"*, *"Beyin spor bir"*, *"Netflix aç"*, *"Sesi aç/kıs"*, *"Kota modunu aç"* gibi doğal Türkçe komutları anlar.
 
 🍃 *5. Kota Dostu (Veri Tasarrufu) Modu:*
-• Mobil internet kotanızın hızlı bitmemesi için telefon ekranının üstündeki veya araç Kokpit menüsündeki *"🍃 Kota: AÇIK"* butonuna basarak yayınları 360p/480p ekonomik moda alabilirsiniz (~%75 daha az internet harcar).
+• Tek tuşla *🍃 Kota: AÇIK* modunu açarak ~%75 daha az mobil internet harcayabilirsiniz.
 
 ---
 ⚖️ *Yasal Bilgilendirme:* AutoKokpit yalnızca boş bir medya oynatıcı arayüzüdür; içerisinde hiçbir TV kanalı, radyo veya medya yayını barındırmaz. Kullanıcılar kendi yasal yayın kaynaklarından sorumludur.

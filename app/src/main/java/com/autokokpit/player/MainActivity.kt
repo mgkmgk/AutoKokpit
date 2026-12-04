@@ -1648,6 +1648,10 @@ fun NavigationAndAssistantTabScreen(
     var eqPreset by remember { mutableStateOf(controller.assistantManager.currentEqPresetName) }
     var bassEnabled by remember { mutableStateOf(controller.assistantManager.isBassBoostEnabled) }
     var volBoostEnabled by remember { mutableStateOf(controller.assistantManager.isVolumeBoostEnabled) }
+    var telegramAutoPark by remember { mutableStateOf(controller.repository.isTelegramAutoParkEnabled()) }
+    var telegramBotToken by remember { mutableStateOf(controller.repository.getTelegramBotToken()) }
+    var telegramChatId by remember { mutableStateOf(controller.repository.getTelegramChatId()) }
+    var telegramStatusMsg by remember { mutableStateOf("") }
 
     Column(
         modifier = Modifier
@@ -1656,85 +1660,6 @@ fun NavigationAndAssistantTabScreen(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // 0. Bölünmüş Ekran (2/3 Video + 1/3 Türkçe Sesli Navigasyon Haritası) Kartı
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF10231C)),
-            shape = RoundedCornerShape(14.dp)
-        ) {
-            Column(modifier = Modifier.padding(14.dp)) {
-                Text(
-                    text = "🗺️ Bölünmüş Ekran Türkçe Sesli Navigasyon (1/3 Harita + 2/3 Video)",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    color = Color(0xFF4ADE80)
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Gideceğiniz yeri aşağıya yazın veya mikrofona 'Beni Kadıköy'e götür' deyin; ekran 2/3 Video + 1/3 Harita olarak bölünür ve dönüşleri Türkçe sesli tarif eder.",
-                    fontSize = 11.sp,
-                    color = Color(0xFFCBD5E1)
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = navDestinationInput,
-                    onValueChange = { navDestinationInput = it },
-                    label = { Text("Gideceğiniz Hedef (Örn: Kadıköy, Ankara, Havalimanı)") },
-                    singleLine = true,
-                    colors = kokpitTextFieldColors(),
-                    trailingIcon = {
-                        if (navDestinationInput.isNotEmpty()) {
-                            IconButton(onClick = { navDestinationInput = "" }) {
-                                Icon(Icons.Default.Clear, contentDescription = "Temizle")
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = {
-                            if (navDestinationInput.isNotBlank()) {
-                                controller.startMapNavigationTo(navDestinationInput)
-                            } else {
-                                controller.toggleSplitMapOnCar()
-                            }
-                        },
-                        modifier = Modifier.weight(1.3f),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22C55E)),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Icon(Icons.Default.LocationOn, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Sesli Rotayı Başlat",
-                            color = Color.Black,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = { controller.toggleSplitMapOnCar() },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text(
-                            text = "⇄ Harita Sol/Sağ/Kapat",
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
-            }
-        }
-
         // 1. Türkçe Sesli Komut & Yapay Zeka Asistanı Kartı
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -1858,7 +1783,7 @@ fun NavigationAndAssistantTabScreen(
             }
         }
 
-        // 3. "Arabam Nerede?" (Otomatik Park Konumu Kaydedici)
+        // 3. "Arabam Nerede?" (Otomatik Park Konumu & Telegram Bildirimi)
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF151C28)),
@@ -1874,10 +1799,10 @@ fun NavigationAndAssistantTabScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Default.LocationOn, contentDescription = null, tint = Color(0xFF4ADE80))
+                        Icon(Icons.Default.LocationOn, contentDescription = null, tint = Color(0xFF10B981))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "📍 Arabam Nerede? (Park Yeri)",
+                            text = "📍 Arabam Nerede? & ✈️ Telegram",
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
                             maxLines = 1,
@@ -1886,10 +1811,12 @@ fun NavigationAndAssistantTabScreen(
                     }
                     TextButton(
                         onClick = {
-                            controller.assistantManager.captureParkedLocation("Manuel park kaydı")
+                            controller.captureAndSendParkLocationManual(sendTelegram = false) { msg ->
+                                telegramStatusMsg = msg
+                            }
                         }
                     ) {
-                        Text("Konumu Kaydet", fontSize = 12.sp, maxLines = 1, softWrap = false)
+                        Text("Kaydet", fontSize = 12.sp, maxLines = 1, softWrap = false)
                     }
                 }
 
@@ -1903,21 +1830,149 @@ fun NavigationAndAssistantTabScreen(
                         color = Color(0xFF94A3B8)
                     )
                     Spacer(modifier = Modifier.height(6.dp))
-                    OutlinedButton(
-                        onClick = {
-                            val uri = Uri.parse("google.navigation:q=${loc.latitude},${loc.longitude}&mode=w")
-                            val mapIntent = Intent(Intent.ACTION_VIEW, uri)
-                            runCatching { context.startActivity(mapIntent) }
-                        },
-                        modifier = Modifier.fillMaxWidth()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("🗺️ Haritada Arabama Yürü", maxLines = 1, softWrap = false)
+                        OutlinedButton(
+                            onClick = {
+                                val uri = Uri.parse("google.navigation:q=${loc.latitude},${loc.longitude}&mode=w")
+                                val mapIntent = Intent(Intent.ACTION_VIEW, uri)
+                                runCatching { context.startActivity(mapIntent) }
+                            },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                        ) {
+                            Text("🗺️ Arabama Yürü", fontSize = 11.sp, maxLines = 1, softWrap = false)
+                        }
+                        Button(
+                            onClick = {
+                                telegramStatusMsg = "✈️ Telegram'a gönderiliyor..."
+                                controller.assistantManager.sendParkedLocationToTelegram(loc) { _, msg ->
+                                    telegramStatusMsg = msg
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                        ) {
+                            Text("✈️ Telegram'a At", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        }
                     }
                 } else {
                     Text(
-                        text = "Android Auto bağlantısı kesildiğinde aracınızın park konumu otomatik kaydedilir.",
+                        text = "Araç kontağı kapandığında park konumunuz otomatik kaydedilir ve açıksa Telegram'a gönderilir.",
                         fontSize = 12.sp,
                         color = Color(0xFF94A3B8)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "✈️ Araç kapanınca Telegram'a otomatik konum at",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF38BDF8),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = telegramAutoPark,
+                        onCheckedChange = {
+                            telegramAutoPark = it
+                            controller.repository.setTelegramAutoParkEnabled(it)
+                        }
+                    )
+                }
+
+                OutlinedTextField(
+                    value = telegramBotToken,
+                    onValueChange = {
+                        telegramBotToken = it
+                        controller.repository.saveTelegramBotToken(it)
+                    },
+                    label = { Text("Telegram Bot Token (@BotFather)") },
+                    singleLine = true,
+                    colors = kokpitTextFieldColors(),
+                    trailingIcon = {
+                        IconButton(
+                            onClick = {
+                                val clip = readClipboardText(context)
+                                if (clip.isNotBlank()) {
+                                    telegramBotToken = clip
+                                    controller.repository.saveTelegramBotToken(clip)
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Default.ContentPaste, contentDescription = "Yapıştır", tint = Color(0xFF10B981))
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = telegramChatId,
+                        onValueChange = {
+                            telegramChatId = it
+                            controller.repository.saveTelegramChatId(it)
+                        },
+                        label = { Text("Telegram Chat ID") },
+                        singleLine = true,
+                        colors = kokpitTextFieldColors(),
+                        modifier = Modifier.weight(1.3f)
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            telegramStatusMsg = "🔍 Chat ID aranıyor..."
+                            controller.assistantManager.detectTelegramChatIdFromBot(telegramBotToken) { ok, res ->
+                                if (ok) {
+                                    telegramChatId = res
+                                    telegramStatusMsg = "✅ Chat ID bulundu: $res"
+                                } else {
+                                    telegramStatusMsg = res
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(0.75f),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 12.dp)
+                    ) {
+                        Text("🔍 ID Bul", fontSize = 11.sp, maxLines = 1, softWrap = false)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+                Button(
+                    onClick = {
+                        telegramStatusMsg = "✈️ Test park konumu Telegram'a gönderiliyor..."
+                        controller.captureAndSendParkLocationManual(sendTelegram = true) { msg ->
+                            telegramStatusMsg = msg
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text("✈️ Şu Anki Konumu Telegram'a Test Gönder", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                }
+
+                if (telegramStatusMsg.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = telegramStatusMsg,
+                        fontSize = 11.sp,
+                        color = Color(0xFFFBBF24),
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }
@@ -1961,7 +2016,7 @@ fun CarTouchpadRemoteScreen(
             ) {
                 Icon(Icons.Default.LocationOn, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Harita Böl (Sol/Sağ)", color = Color.White, maxLines = 1, softWrap = false, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("Harita (Arkada Çal)", color = Color.White, maxLines = 1, softWrap = false, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
             OutlinedButton(
                 onClick = { controller.toggleCarKeyboardOverlay() },

@@ -215,6 +215,24 @@ class KokpitRepository(context: Context) {
         return loc
     }
 
+    fun getTelegramBotToken(): String = prefs.getString("telegram_bot_token", "") ?: ""
+
+    fun saveTelegramBotToken(token: String) {
+        prefs.edit().putString("telegram_bot_token", token.trim()).apply()
+    }
+
+    fun getTelegramChatId(): String = prefs.getString("telegram_chat_id", "") ?: ""
+
+    fun saveTelegramChatId(chatId: String) {
+        prefs.edit().putString("telegram_chat_id", chatId.trim()).apply()
+    }
+
+    fun isTelegramAutoParkEnabled(): Boolean = prefs.getBoolean("telegram_auto_park_enabled", false)
+
+    fun setTelegramAutoParkEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("telegram_auto_park_enabled", enabled).apply()
+    }
+
     fun loadInitialChannels(): List<IptvChannel> {
         if (cacheFile.exists()) {
             val cached = runCatching { parseM3u(cacheFile.readText()) }.getOrNull()

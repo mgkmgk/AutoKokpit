@@ -26,8 +26,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -618,6 +620,114 @@ class KokpitAssistantManager(
             }.onFailure { err ->
                 onFinishedListening()
                 onStatus("⚠️ Ses servisi başlatılamadı: ${err.localizedMessage ?: "Google Ses Tanıma kontrol edin"}")
+            }
+        }
+    }
+
+    /**
+     * ✈️ Araç Kapatıldığında (veya Manuel Testte) Park Konumunu Telegram'a Otomatik Gönderir
+     */
+    fun sendParkedLocationToTelegram(
+        loc: ParkedLocation,
+        onResult: ((Boolean, String) -> Unit)? = null
+    ) {
+        val token = repository.getTelegramBotToken().trim()
+        val chatId = repository.getTelegramChatId().trim()
+        if (token.isBlank() || chatId.isBlank()) {
+            onResult?.invoke(false, "⚠️ Telegram Bot Token ve Chat ID girilmemiş")
+            return
+        }
+
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val jsonMedia = "application/json; charset=utf-8".toMediaType()
+                    val locPayload = JSONObject().apply {
+                        put("chat_id", chatId)
+                        put("latitude", loc.latitude)
+                        put("longitude", loc.longitude)
+                    }
+                    val locReq = Request.Builder()
+                        .url("https://api.telegram.org/bot$token/sendLocation")
+                        .post(locPayload.toString().toRequestBody(jsonMedia))
+                        .build()
+
+                    httpClient.newCall(locReq).execute().use { resp ->
+                        if (!resp.isSuccessful) {
+                            val errBody = resp.body?.string().orEmpty().take(120)
+                            error("Telegram HTTP ${resp.code}: $errBody")
+                        }
+                    }
+
+                    val timeStr = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", Locale("tr", "TR"))
+                        .format(java.util.Date(loc.timestampMillis))
+                    val textBody = "🚗 Aracınız Park Edildi!\n🕒 $timeStr\n📍 Google Haritalar: https://maps.google.com/?q=${loc.latitude},${loc.longitude}"
+                    val msgPayload = JSONObject().apply {
+                        put("chat_id", chatId)
+                        put("text", textBody)
+                        put("disable_web_page_preview", false)
+                    }
+                    val msgReq = Request.Builder()
+                        .url("https://api.telegram.org/bot$token/sendMessage")
+                        .post(msgPayload.toString().toRequestBody(jsonMedia))
+                        .build()
+                    runCatching { httpClient.newCall(msgReq).execute().close() }
+
+                    "✅ Park konumu Telegram'a gönderildi!"
+                }
+            }
+            result.onSuccess { msg ->
+                onResult?.invoke(true, msg)
+            }.onFailure { err ->
+                onResult?.invoke(false, "⚠️ Telegram hatası: ${err.localizedMessage ?: "Gönderilemedi"}")
+            }
+        }
+    }
+
+    fun detectTelegramChatIdFromBot(token: String, onResult: (Boolean, String) -> Unit) {
+        val cleanToken = token.trim()
+        if (cleanToken.isBlank()) {
+            onResult(false, "⚠️ Önce Telegram Bot Token'ı yapıştırın")
+            return
+        }
+        scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val req = Request.Builder()
+                        .url("https://api.telegram.org/bot$cleanToken/getUpdates")
+                        .build()
+                    httpClient.newCall(req).execute().use { resp ->
+                        val body = resp.body?.string().orEmpty()
+                        if (!resp.isSuccessful) error("Bot Token geçersiz (HTTP ${resp.code})")
+                        val json = JSONObject(body)
+                        val arr = json.optJSONArray("result")
+                        if (arr == null || arr.length() == 0) {
+                            error("Henüz mesaj yok! Telegram'dan botunuza /start yazıp tekrar deneyin.")
+                        }
+                        var foundId = ""
+                        for (i in arr.length() - 1 downTo 0) {
+                            val item = arr.getJSONObject(i)
+                            val msgObj = item.optJSONObject("message")
+                                ?: item.optJSONObject("channel_post")
+                                ?: item.optJSONObject("my_chat_member")
+                            val chatObj = msgObj?.optJSONObject("chat")
+                            if (chatObj != null && chatObj.has("id")) {
+                                foundId = chatObj.getLong("id").toString()
+                                break
+                            }
+                        }
+                        if (foundId.isBlank()) {
+                            error("Chat ID bulunamadı; botunuza Telegram'dan merhaba yazıp tekrar deneyin.")
+                        }
+                        foundId
+                    }
+                }
+            }
+            res.onSuccess { id ->
+                repository.saveTelegramChatId(id)
+                onResult(true, id)
+            }.onFailure { err ->
+                onResult(false, "⚠️ ${err.localizedMessage ?: "Chat ID alınamadı"}")
             }
         }
     }

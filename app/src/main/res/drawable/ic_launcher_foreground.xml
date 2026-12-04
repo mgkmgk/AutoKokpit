@@ -6,46 +6,50 @@
 
     <!-- Arka plan yedek katmanı -->
     <path
-        android:fillColor="#061A17"
+        android:fillColor="#040D0A"
         android:pathData="M0,0h108v108h-108z" />
 
-    <!-- Dış Altıgen / Spor Kalkan Çerçevesi (Neon Zümrüt Yeşili) -->
-    <path
-        android:fillColor="#0A2823"
-        android:pathData="M54,18 L85,36 L85,72 L54,90 L23,72 L23,36 Z"
-        android:strokeWidth="4"
-        android:strokeColor="#10B981" />
-
-    <!-- İç Panoramik Araç Multimedya Ekranı (Yakut Kırmızı Çerçeveli) -->
-    <path
-        android:fillColor="#09131E"
-        android:pathData="M31,39 L77,39 C79.5,39 81,40.5 81,43 L81,65 C81,67.5 79.5,69 77,69 L31,69 C28.5,69 27,67.5 27,65 L27,43 C27,40.5 28.5,39 31,39 Z"
-        android:strokeWidth="2.5"
-        android:strokeColor="#F43F5E" />
-
-    <!-- Üst Canlı Yayın Anten / Uydu Sinyali Yayları -->
+    <!-- Dış Neon Zümrüt Kokpit Kadran Çemberi -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M43,31 C49,26 59,26 65,31"
-        android:strokeWidth="2.8"
-        android:strokeColor="#34D399"
+        android:pathData="M54,54m-33,0a33,33 0,1 1,66 0a33,33 0,1 1,-66 0"
+        android:strokeWidth="4.8"
+        android:strokeColor="#10B981" />
+
+    <!-- İç Parlak Nane / Neon Yeşil Hız Göstergesi Yayı -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M27,63 A28,28 0 1,1 81,63"
+        android:strokeWidth="3.6"
+        android:strokeColor="#6EE7B7"
         android:strokeLineCap="round" />
 
-    <!-- Ekran İçi Sol Bölünmüş Navigasyon / Yol Çizgisi + Sağ Play Üçgeni -->
+    <!-- Kadran Çentikleri -->
     <path
-        android:fillColor="#10B981"
-        android:pathData="M34,63 L41,45 L45,45 L39,63 Z" />
-
-    <!-- Merkez Parlak Yakut / Beyaz Play İkonu -->
-    <path
-        android:fillColor="#F43F5E"
-        android:pathData="M49,45 L69,54 L49,63 Z" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M52,49 L63,54 L52,59 Z" />
-
-    <!-- Alt Spor Kokpit LED Barı -->
+        android:fillColor="#A7F3D0"
+        android:pathData="M52,23 L56,23 L56,30 L52,30 Z" />
     <path
         android:fillColor="#34D399"
-        android:pathData="M39,75 L69,75 L65,79 L43,79 Z" />
+        android:pathData="M24,52 L31,52 L31,56 L24,56 Z" />
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M77,52 L84,52 L84,56 L77,56 Z" />
+
+    <!-- Kokpit Gösterge İbresi -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M51,55 L73,32 L56,58 Z" />
+
+    <!-- Merkezdeki Neon Zümrüt Medya / Kokpit Göbeği -->
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M54,54m-11.5,0a11.5,11.5 0,1 1,23 0a11.5,11.5 0,1 1,-23 0" />
+    <path
+        android:fillColor="#040D0A"
+        android:pathData="M50,47.5 L62,54 L50,60.5 Z" />
+
+    <!-- Alt Kokpit Gösterge Konsolu Barı -->
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M34,74 C40,70 68,70 74,74 L70,79 C64,76 44,76 38,79 Z" />
 </vector>

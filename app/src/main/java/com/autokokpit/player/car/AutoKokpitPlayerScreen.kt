@@ -1,6 +1,8 @@
 package com.autokokpit.player.car
 
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
 import androidx.car.app.AppManager
 import androidx.car.app.CarContext
 import androidx.car.app.CarToast
@@ -74,6 +76,12 @@ class AutoKokpitPlayerScreen(carContext: CarContext) : Screen(carContext) {
                         screenManager.push(YouTubeCarSearchScreen(carContext))
                     }
                 }
+                controller.setCarMapSwitcher {
+                    switchCarScreenToMaps()
+                }
+                controller.setCarAppFinisher {
+                    carContext.finishCarApp()
+                }
                 runCatching {
                     carContext.getCarService(AppManager::class.java)
                         .setSurfaceCallback(surfaceCallback)
@@ -84,8 +92,22 @@ class AutoKokpitPlayerScreen(carContext: CarContext) : Screen(carContext) {
                 controller.setCarUiInvalidator(null)
                 controller.setCarPermissionRequester(null)
                 controller.setCarSearchOpener(null)
+                controller.setCarMapSwitcher(null)
+                controller.setCarAppFinisher(null)
             }
         })
+    }
+
+    private fun switchCarScreenToMaps() {
+        controller.prepareBackgroundPlaybackForMaps()
+        val launchedInCar = runCatching {
+            val navIntent = Intent(CarContext.ACTION_NAVIGATE, Uri.parse("geo:0,0"))
+            carContext.startCarApp(navIntent)
+            true
+        }.getOrDefault(false)
+        if (!launchedInCar) {
+            controller.openExternalNavigationApp(preferYandex = false)
+        }
     }
 
     private fun requestMicAndLocationFromCar() {
@@ -119,8 +141,8 @@ class AutoKokpitPlayerScreen(carContext: CarContext) : Screen(carContext) {
             IconCompat.createWithResource(carContext, R.drawable.ic_youtube)
         ).build()
 
-        val exitIcon = CarIcon.Builder(
-            IconCompat.createWithResource(carContext, R.drawable.ic_exit)
+        val mapIcon = CarIcon.Builder(
+            IconCompat.createWithResource(carContext, R.drawable.ic_map)
         ).build()
 
         val backIcon = CarIcon.Builder(
@@ -135,7 +157,7 @@ class AutoKokpitPlayerScreen(carContext: CarContext) : Screen(carContext) {
             IconCompat.createWithResource(carContext, R.drawable.ic_fullscreen)
         ).build()
 
-        // Üst Kompakt İkon Çubuğu (0-ms Anında Geçiş: 🏠 Kokpit, 📺 IPTV Kategoriler, ▶️ Doğrudan YouTube, ✖ Çıkış)
+        // Üst Kompakt İkon Çubuğu (0-ms Anında Geçiş: ⊞ Kokpit, 📺 TV, ▶️ YouTube, 🗺️ Harita [Arkada Çal])
         val topActionStrip = ActionStrip.Builder()
             .addAction(
                 Action.Builder()
@@ -163,10 +185,9 @@ class AutoKokpitPlayerScreen(carContext: CarContext) : Screen(carContext) {
             )
             .addAction(
                 Action.Builder()
-                    .setIcon(exitIcon)
+                    .setIcon(mapIcon)
                     .setOnClickListener {
-                        controller.exitApplication()
-                        carContext.finishCarApp()
+                        switchCarScreenToMaps()
                     }
                     .build()
             )

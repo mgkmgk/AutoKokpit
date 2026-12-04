@@ -63,6 +63,7 @@ interface KokpitOverlayCallbacks {
     fun onOpenKokpitDashboard()
     fun onStartDefaultIptvPlay()
     fun onOpenExternalNav(preferYandex: Boolean)
+    fun onExitCarApp()
     fun onCycleEqualizer()
     fun onToggleSplitMap()
     fun onToggleDataSaver()
@@ -99,7 +100,7 @@ class CarSurfaceRenderer(
     var isOnScreenKeyboardVisible: Boolean = false
         private set
 
-    var splitMapMode: Int = 1
+    var splitMapMode: Int = 0
         private set
 
     var sponsorBlockEnabled: Boolean = true
@@ -789,7 +790,7 @@ class CarSurfaceRenderer(
 
             setContentView(rootContainer)
             setMode(initialMode, exoPlayer, "AutoKokpit v${BuildConfig.VERSION_NAME} Hazır", false)
-            applySplitMapMode(splitMapMode, initialLat, initialLon, initialBearing)
+            applySplitMapMode(0, initialLat, initialLon, initialBearing)
         }
 
         private fun buildIdleMediaReadyCard(): LinearLayout {
@@ -1916,7 +1917,7 @@ class CarSurfaceRenderer(
                     val dataSaverBtn = createKokpitButton("🍃 Kota Dostu", "#15803D") {
                         callbacks.onToggleDataSaver()
                     }
-                    val mapSplitBtn = createKokpitButton("🗺️ Harita Böl", "#0D9488") {
+                    val mapSplitBtn = createKokpitButton("🗺️ Harita", "#0D9488") {
                         callbacks.onToggleSplitMap()
                     }
                     val kbBtn = createKokpitButton("⌨️ Klavye", "#4F46E5") {
@@ -1932,8 +1933,11 @@ class CarSurfaceRenderer(
                     val eqBtn = createKokpitButton("🎛️ EQ", "#7C3AED") {
                         callbacks.onCycleEqualizer()
                     }
-                    val closeBtn = createKokpitButton("▶️ Kapat", "#EF4444") {
+                    val closeBtn = createKokpitButton("▶ Yayına Dön", "#334155") {
                         hideKokpitOverlays()
+                    }
+                    val exitBtn = createKokpitButton("✖ Çıkış", "#DC2626") {
+                        callbacks.onExitCarApp()
                     }
 
                     addView(voiceBtn)
@@ -1951,6 +1955,8 @@ class CarSurfaceRenderer(
                     addView(eqBtn)
                     addView(spacerWidth(4f))
                     addView(closeBtn)
+                    addView(spacerWidth(4f))
+                    addView(exitBtn)
                 }
 
                 kokpitGridContainer = LinearLayout(context).apply {
@@ -2393,6 +2399,7 @@ class CarSurfaceRenderer(
         fun onSurfaceTemporarilyDetached() {
             if (initialMode == PlaybackMode.YOUTUBE || initialMode == PlaybackMode.WEB) {
                 webView.onResume()
+                mainHandler.postDelayed({ ensureWebVideoAliveAndPlaying() }, 350)
             }
         }
 

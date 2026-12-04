@@ -105,6 +105,9 @@ class AutoKokpitController private constructor(context: Context) : KokpitOverlay
     private var onCarUiInvalidate: (() -> Unit)? = null
     private var onCarSearchScreenOpen: ((String) -> Unit)? = null
     private var onRequestCarPermissions: (() -> Unit)? = null
+    private var onCarMapSwitchRequested: (() -> Unit)? = null
+    private var onCarAppFinishRequested: (() -> Unit)? = null
+    private var keepAliveInBackgroundForMaps: Boolean = false
 
     val exoPlayer: ExoPlayer = createExoPlayer()
 
@@ -267,6 +270,32 @@ class AutoKokpitController private constructor(context: Context) : KokpitOverlay
         onCarSearchScreenOpen = callback
     }
 
+    fun setCarMapSwitcher(callback: (() -> Unit)?) {
+        onCarMapSwitchRequested = callback
+    }
+
+    fun setCarAppFinisher(callback: (() -> Unit)?) {
+        onCarAppFinishRequested = callback
+    }
+
+    fun prepareBackgroundPlaybackForMaps() {
+        keepAliveInBackgroundForMaps = true
+        surfaceDetachSafetyJob?.cancel()
+        surfaceDetachSafetyJob = null
+        _statusMessage.value = "🗺️ Harita öne alındı • 🔊 Yayın arka planda devam ediyor"
+        surfaceRenderer.showOsdMessage("🗺️ Haritaya geçiliyor (Yayın arkada devam eder)")
+    }
+
+    fun switchToCarMapsKeepingBackgroundAudio() {
+        prepareBackgroundPlaybackForMaps()
+        val switcher = onCarMapSwitchRequested
+        if (switcher != null) {
+            switcher.invoke()
+        } else {
+            openExternalNavigationApp(preferYandex = false)
+        }
+    }
+
     /**
      * Tek-Cihaz (1-Connection) IPTV Ban Koruması:
      * Sadece pause() değil, stop() + clearMediaItems() çağırarak IPTV sunucusundaki HTTP soketini anında kapatır.
@@ -285,10 +314,10 @@ class AutoKokpitController private constructor(context: Context) : KokpitOverlay
     fun onCarSurfaceAvailable(surface: Surface, width: Int, height: Int, dpi: Int) {
         surfaceDetachSafetyJob?.cancel()
         surfaceDetachSafetyJob = null
+        keepAliveInBackgroundForMaps = false
         _isCarConnected.value = true
 
         val title = currentNowPlayingSummary()
-        assistantManager.startLiveGpsTracking()
         surfaceRenderer.attachSurface(
             surface = surface,
             width = width,
@@ -314,19 +343,32 @@ class AutoKokpitController private constructor(context: Context) : KokpitOverlay
             assistantManager.speakWelcomeGreetingIfEnabled()
         }
 
+        if (_playbackMode.value == PlaybackMode.IPTV &&
+            !exoPlayer.isPlaying &&
+            exoPlayer.mediaItemCount == 0
+        ) {
+            showKokpitOverlayOnCar()
+        }
+
         _statusMessage.value = "Araç ekranına bağlandı (${width}x${height})"
     }
 
     fun onCarSurfaceDestroyed() {
         _isCarConnected.value = false
         surfaceRenderer.detachSurface(exoPlayer)
+
+        if (keepAliveInBackgroundForMaps) {
+            _statusMessage.value = "🗺️ Harita önde • 🔊 AutoKokpit arka planda çalmaya devam ediyor"
+            return
+        }
+
         _statusMessage.value = "Araç ekranı gizlendi (Geri vites koruması aktif)"
 
         // Geri vites kamerası için 45 sn tolerans; ekran geri gelmezse IPTV hattını tamamen kapat!
         surfaceDetachSafetyJob?.cancel()
         surfaceDetachSafetyJob = scope.launch {
             delay(45_000)
-            if (!_isCarConnected.value) {
+            if (!_isCarConnected.value && !keepAliveInBackgroundForMaps) {
                 stopStreamCompletely()
                 _statusMessage.value = "Araç bağlantısı kapandı • 🛡️ IPTV hattı serbest bırakıldı"
             }
@@ -336,15 +378,19 @@ class AutoKokpitController private constructor(context: Context) : KokpitOverlay
     fun onCarSessionEnded() {
         surfaceDetachSafetyJob?.cancel()
         surfaceDetachSafetyJob = null
+        keepAliveInBackgroundForMaps = false
         _isCarConnected.value = false
         hasGreetedThisSession = false
         stopStreamCompletely()
         surfaceRenderer.releaseAll(exoPlayer)
 
-        // Arabadan inerken park konumunu otomatik kaydet ("Arabam Nerede?")
+        // Arabadan inerken park konumunu otomatik kaydet ("Arabam Nerede?") ve açıksa Telegram'a gönder!
         val savedLoc = assistantManager.captureParkedLocation()
         if (savedLoc != null) {
             _parkedLocation.value = savedLoc
+            if (repository.isTelegramAutoParkEnabled()) {
+                assistantManager.sendParkedLocationToTelegram(savedLoc)
+            }
         }
         _statusMessage.value = "Android Auto kapandı • 🛡️ IPTV hattı kapatıldı ve park yeri kaydedildi"
     }
@@ -719,48 +765,51 @@ class AutoKokpitController private constructor(context: Context) : KokpitOverlay
     }
 
     fun toggleSplitMapOnCar() {
-        val mode = surfaceRenderer.cycleSplitMapMode(
-            assistantManager.lastKnownLat,
-            assistantManager.lastKnownLon,
-            assistantManager.lastKnownBearing
-        )
-        if (mode != 0) {
-            assistantManager.startLiveGpsTracking()
+        switchToCarMapsKeepingBackgroundAudio()
+    }
+
+    fun captureAndSendParkLocationManual(sendTelegram: Boolean = false, onStatus: ((String) -> Unit)? = null) {
+        val loc = assistantManager.captureParkedLocation("Manuel park kaydı")
+        if (loc != null) {
+            _parkedLocation.value = loc
+            if (sendTelegram) {
+                assistantManager.sendParkedLocationToTelegram(loc) { _, msg ->
+                    _statusMessage.value = msg
+                    onStatus?.invoke(msg)
+                }
+            } else {
+                val msg = "📍 Park konumu kaydedildi"
+                _statusMessage.value = msg
+                onStatus?.invoke(msg)
+            }
         } else {
-            assistantManager.stopLiveGpsTracking()
+            val msg = "⚠️ Konum alınamadı; konum iznini ve GPS'i kontrol edin"
+            _statusMessage.value = msg
+            onStatus?.invoke(msg)
         }
-        val modeDesc = when (mode) {
-            1 -> "🗺️ Bölünmüş Ekran: Solda 1/3 Harita • Sağda 2/3 Video"
-            2 -> "🗺️ Bölünmüş Ekran: Solda 2/3 Video • Sağda 1/3 Harita"
-            else -> "🎬 Tam Ekran Video (Harita Kapalı)"
-        }
-        _statusMessage.value = modeDesc
     }
 
     fun startMapNavigationTo(destinationQuery: String) {
         val clean = destinationQuery.trim()
-        if (clean.isEmpty()) return
-        surfaceRenderer.ensureSplitMapOpen(
-            assistantManager.lastKnownLat,
-            assistantManager.lastKnownLon,
-            assistantManager.lastKnownBearing
-        )
-        assistantManager.searchAndStartVoiceNavigation(
-            destinationQuery = clean,
-            onStatus = { status ->
-                _statusMessage.value = status
-                _voiceAssistantLog.value = status
-                surfaceRenderer.showOsdMessage(status)
-            },
-            onRouteReady = { route ->
-                surfaceRenderer.updateNavigationRouteOnMap(
-                    route = route,
-                    currentLat = assistantManager.lastKnownLat,
-                    currentLon = assistantManager.lastKnownLon,
-                    currentBearing = assistantManager.lastKnownBearing
-                )
+        if (clean.isEmpty()) {
+            switchToCarMapsKeepingBackgroundAudio()
+            return
+        }
+        prepareBackgroundPlaybackForMaps()
+        runCatching {
+            val uri = Uri.parse("google.navigation:q=${Uri.encode(clean)}")
+            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, uri).apply {
+                setPackage("com.google.android.apps.maps")
+                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-        )
+            appContext.startActivity(intent)
+        }.onFailure {
+            switchToCarMapsKeepingBackgroundAudio()
+        }
+        val msg = "🗺️ '$clean' için Harita açıldı (Yayın arka planda devam ediyor)"
+        _statusMessage.value = msg
+        _voiceAssistantLog.value = msg
+        surfaceRenderer.showOsdMessage(msg)
     }
 
     /**
@@ -801,20 +850,23 @@ class AutoKokpitController private constructor(context: Context) : KokpitOverlay
         _voiceAssistantLog.value = "🗣️ \"$text\""
         surfaceRenderer.showOsdMessage("🗣️ \"$text\"")
 
-        // 0. Bölünmüş Harita & Sesli Navigasyon Komutları ("Beni Kadıköy'e götür", "Ankara yol tarifi", "Haritayı aç")
+        // 0. Haritaya Geçiş & Sesli Navigasyon Komutları ("Haritayı aç", "Navigasyona geç", "Yandex aç", "Google Haritalar")
         if (lower.contains("yandex")) {
+            prepareBackgroundPlaybackForMaps()
             openExternalNavigationApp(preferYandex = true)
-            assistantManager.speakText("Yandex Navigasyon açılıyor.")
+            assistantManager.speakText("Yandex Navigasyon açılıyor, yayın arka planda devam edecek.")
             return
         }
-        if (lower.contains("google harita") || lower.contains("google maps")) {
-            openExternalNavigationApp(preferYandex = false)
-            assistantManager.speakText("Google Haritalar açılıyor.")
-            return
-        }
-        if (lower == "haritayı aç" || lower == "harita aç" || lower == "harita böl" || lower == "ekranı böl") {
-            toggleSplitMapOnCar()
-            assistantManager.speakText("Bölünmüş harita ekranı açıldı.")
+        if (lower.contains("google harita") ||
+            lower.contains("google maps") ||
+            lower.contains("haritayı aç") ||
+            lower.contains("harita aç") ||
+            lower.contains("haritaya geç") ||
+            lower.contains("navigasyona geç") ||
+            lower.contains("navigasyonu aç")
+        ) {
+            switchToCarMapsKeepingBackgroundAudio()
+            assistantManager.speakText("Harita ön plana alınıyor, yayın arka planda devam edecek.")
             return
         }
         if (lower.contains("yol tarifi") ||
@@ -1034,7 +1086,14 @@ class AutoKokpitController private constructor(context: Context) : KokpitOverlay
     }
 
     override fun onOpenExternalNav(preferYandex: Boolean) {
+        prepareBackgroundPlaybackForMaps()
         openExternalNavigationApp(preferYandex)
+    }
+
+    override fun onExitCarApp() {
+        keepAliveInBackgroundForMaps = false
+        exitApplication()
+        onCarAppFinishRequested?.invoke()
     }
 
     override fun onCycleEqualizer() {
