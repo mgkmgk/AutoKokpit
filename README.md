@@ -10,8 +10,8 @@
 
 ## 📥 İndirme (Hazır APK – v2.3)
 
-* **🟢 AutoKokpit APK (`v2.3` – Yeni Neon Zümrüt Simge)**: [AutoKokpit-v2.3.apk İndir](./releases/AutoKokpit-v2.3.apk)
-  *(Doğrudan indirme linki: https://github.com/mgkmgk/AutoKokpit/raw/main/releases/AutoKokpit-v2.3.apk)*
+* **🟢 AutoKokpit APK (`v2.3` – Yeni Neon Zümrüt Simge)**: [AutoKokpit-v2.3.apk İndir](https://github.com/mgkmgk/AutoKokpit/releases/download/v2.3/AutoKokpit-v2.3.apk)
+  *(Doğrudan indirme linki: https://github.com/mgkmgk/AutoKokpit/releases/download/v2.3/AutoKokpit-v2.3.apk)*
 * **🔧 KingInstaller APK (`v1.3` – Araç ekranında görünmesi için kurucu araç)**: [KingInstaller.apk İndir](https://github.com/fcaronte/KingInstaller/releases/download/1.3/KingInstaller.apk)
 
 ---
